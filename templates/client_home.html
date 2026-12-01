@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Espace Abonné | MajiSmart</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-body: #f8fafc;
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --accent: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+            color: #334155;
+        }
+
+        .navbar-custom {
+            background-color: #0f172a;
+            box-shadow: var(--card-shadow);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .navbar-custom .navbar-brand, .navbar-custom .nav-link {
+            color: #f1f5f9;
+        }
+
+        .navbar-custom .nav-link:hover, .navbar-custom .nav-link.active {
+            color: var(--accent);
+        }
+
+        .client-card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: var(--card-shadow);
+            border: none;
+            margin-bottom: 25px;
+            transition: transform 0.3s;
+        }
+
+        .client-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .alert-toast {
+            border-radius: 12px;
+            border-left: 5px solid #ef4444;
+            background-color: #fef2f2;
+            color: #991b1b;
+        }
+        
+        .section-header {
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navigation Bar (Single Page smooth anchor links) -->
+<nav class="navbar navbar-expand-lg navbar-custom py-3 mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="#resume"><i class="fas fa-tint text-info me-2"></i>MajiSmart</a>
+        <button class="navbar-toggler text-white" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a class="nav-link active" href="#resume"><i class="fas fa-chart-pie me-1"></i>Résumé</a></li>
+                <li class="nav-item"><a class="nav-link" href="#historique"><i class="fas fa-history me-1"></i>Historique</a></li>
+                <li class="nav-item"><a class="nav-link" href="#prevision"><i class="fas fa-brain me-1"></i>Prévision IA</a></li>
+                <li class="nav-item"><a class="nav-link" href="#profil"><i class="fas fa-id-card me-1"></i>Mon Profil</a></li>
+            </ul>
+            <div class="d-flex align-items-center">
+                <span class="text-light me-3 small"><i class="fas fa-user me-1 text-info"></i> {{ client.nom }}</span>
+                <a href="/logout" class="btn btn-outline-danger btn-sm"><i class="fas fa-sign-out-alt me-1"></i>Déconnexion</a>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- Main Container (Single Page View) -->
+<div class="container pb-5">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} text-center py-2 mb-4" style="border-radius:12px;">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- SECTION 1: RÉSUMÉ -->
+    <div id="resume" class="pt-2">
+        <div class="section-header d-flex justify-content-between align-items-center">
+            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-chart-pie text-primary me-2"></i>Résumé de Consommation</h4>
+            <span class="badge bg-{{ 'success' if meter and meter.etat == 'active' else 'secondary' }} px-3 py-2 fs-6">
+                Compteur : {{ meter.etat|upper if meter else 'NON ASSOCIÉ' }}
+            </span>
+        </div>
+
+        {% if anomalies_dyn %}
+        <div class="alert alert-warning alert-dismissible fade show p-3 mb-4" role="alert" style="border-radius:12px; border-left: 5px solid #f59e0b;">
+            <div class="d-flex">
+                <i class="fas fa-exclamation-triangle fs-4 me-3 text-warning"></i>
+                <div>
+                    <strong class="d-block text-dark">Avis important de consommation :</strong>
+                    <ul class="mb-0 ps-3 small text-muted">
+                        {% for anomaly in anomalies_dyn %}
+                        <li>{{ anomaly }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endif %}
+
+        {% for alert in alerts %}
+        <div class="alert alert-danger alert-dismissible fade show alert-toast p-3 mb-4" role="alert">
+            <div class="d-flex">
+                <i class="fas fa-exclamation-triangle fs-4 me-3"></i>
+                <div>
+                    <strong class="d-block">Alerte suspectée :</strong>
+                    <span class="small">{{ alert.message }}</span>
+                </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+
+        <div class="row">
+            <!-- Consommation cumulée du jour -->
+            <div class="col-md-6">
+                <div class="client-card text-center h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h5 class="fw-bold text-dark"><i class="fas fa-tint text-primary me-2"></i>Consommation du Jour</h5>
+                        <p class="small text-muted">Cumul d'eau consommé depuis minuit (00h00)</p>
+                    </div>
+                    <div class="my-3">
+                        <h1 class="display-4 fw-bold text-primary mb-0">{{ last_conso|round(2) }} L</h1>
+                        {% if logs %}
+                        <small class="text-muted d-block mt-2"><i class="far fa-clock me-1"></i>Dernière synchronisation le {{ logs[0].date_mesure.strftime('%d/%m/%Y à %H:%M') }}</small>
+                        {% endif %}
+                    </div>
+                    <div>
+                        <span class="text-secondary small">N° Compteur : <strong>{{ meter.id if meter else 'Aucun' }}</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Budget d'eau journalier recommandé -->
+            <div class="col-md-6">
+                <div class="client-card text-center h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h5 class="fw-bold text-dark"><i class="fas fa-check-circle text-info me-2"></i>Budget Journalier Recommandé</h5>
+                        <p class="small text-muted">Volume quotidien conseillé selon vos habitudes</p>
+                    </div>
+                    <div class="my-3 px-3">
+                        <h2 class="fw-bold text-dark mb-2">{{ seuil|round(1) }} Litres</h2>
+                        <div class="progress" style="height: 15px; border-radius: 10px;">
+                            {% set percent = (last_conso / seuil * 100) if seuil > 0 else 0 %}
+                            <div class="progress-bar {{ 'bg-danger' if percent > 90 else ('bg-warning text-dark' if percent > 70 else 'bg-success') }}" 
+                                 style="width: {{ percent if percent <= 100 else 100 }}%">
+                                 {{ percent|round(0) }}%
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-muted small">Indicateur d'optimisation prédictive</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 2: HISTORIQUE ET GRAPHIQUE -->
+    <div id="historique" class="pt-4">
+        <div class="section-header">
+            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-history text-primary me-2"></i>Historique des Consommations</h4>
+        </div>
+
+        <div class="row">
+            <!-- Courbe de charge Graphique -->
+            <div class="col-md-7 mb-4">
+                <div class="client-card h-100">
+                    <h5 class="fw-bold mb-3 text-dark"><i class="fas fa-chart-line text-primary me-2"></i>Évolution Journalière</h5>
+                    <canvas id="clientChart" style="max-height: 280px;"></canvas>
+                </div>
+            </div>
+
+            <!-- Liste des Relevés -->
+            <div class="col-md-5 mb-4">
+                <div class="client-card h-100">
+                    <h5 class="fw-bold mb-3 text-dark"><i class="fas fa-list text-primary me-2"></i>Derniers Relevés</h5>
+                    <div style="max-height: 280px; overflow-y: auto;">
+                        <table class="table table-hover table-sm align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th class="text-end">Volume</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for log in logs %}
+                                <tr>
+                                    <td class="small">{{ log.date_mesure.strftime('%d/%m/%Y %H:%M') }}</td>
+                                    <td class="text-end fw-bold text-primary">{{ log.volume|round(2) }} L</td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="2" class="text-center text-muted py-3">Aucun relevé enregistré.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 3: PRÉVISION IA -->
+    <div id="prevision" class="pt-4">
+        <div class="section-header d-flex justify-content-between align-items-center">
+            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-brain text-primary me-2"></i>Prévision IA (Consultation)</h4>
+            <span class="badge bg-info text-dark px-3 py-2"><i class="fas fa-info-circle me-1"></i>Simple consultation</span>
+        </div>
+
+        <div class="client-card">
+            {% if latest_pred %}
+            <div class="row align-items-center">
+                <div class="col-md-4 text-center border-end">
+                    <small class="text-muted text-uppercase fw-bold">Modèle Appliqué</small>
+                    <h4 class="fw-bold text-primary mt-1">{{ latest_pred.modele }}</h4>
+                    <span class="badge bg-secondary">Confiance R² : {{ latest_pred.confiance_modele }}%</span>
+                </div>
+                <div class="col-md-4 text-center border-end my-3 my-md-0">
+                    <small class="text-muted text-uppercase fw-bold">Volume / Risque Prédit</small>
+                    <h2 class="display-6 fw-bold text-dark mt-1">
+                        {% if latest_pred.modele == 'Régression logistique' %}
+                            {{ latest_pred.resultat }}% (Risque Pic)
+                        {% else %}
+                            {{ latest_pred.resultat|round(2) }} Litres
+                        {% endif %}
+                    </h2>
+                    <small class="text-muted">Pour le {{ latest_pred.target_date.strftime('%d/%m/%Y') }}</small>
+                </div>
+                <div class="col-md-4 text-center">
+                    <small class="text-muted text-uppercase fw-bold">Probabilité de Pic</small>
+                    <h3 class="fw-bold text-{{ 'danger' if latest_pred.probabilite_pic > 50 else 'success' }} mt-1">
+                        {{ latest_pred.probabilite_pic }}%
+                    </h3>
+                    <small class="text-muted">Calculé automatiquement par le système</small>
+                </div>
+            </div>
+            {% else %}
+            <div class="text-center text-muted py-4">
+                <i class="fas fa-robot mb-2" style="font-size: 2.5rem;"></i>
+                <p class="mb-0">Aucune prévision disponible pour le moment. La prévision automatique s'exécute chaque nuit.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- SECTION 4: PROFIL -->
+    <div id="profil" class="pt-4">
+        <div class="section-header">
+            <h4 class="fw-bold text-dark mb-0"><i class="fas fa-id-card text-primary me-2"></i>Mon Profil (Lecture Seule)</h4>
+        </div>
+
+        <div class="client-card">
+            <div class="row g-4">
+                <div class="col-md-6">
+                    <label class="form-label text-muted small mb-1">Nom Complet</label>
+                    <input type="text" class="form-control bg-light" value="{{ client.nom }}" readonly>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label text-muted small mb-1">Adresse E-mail</label>
+                    <input type="text" class="form-control bg-light" value="{{ client.email }}" readonly>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label text-muted small mb-1">Numéro du Compteur</label>
+                    <input type="text" class="form-control bg-light" value="{{ meter.id if meter else 'Non associé' }}" readonly>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label text-muted small mb-1">Statut du Compte</label>
+                    <input type="text" class="form-control bg-light fw-bold text-{{ 'success' if client.is_active else 'danger' }}" 
+                           value="{{ 'Actif' if client.is_active else 'Désactivé' }}" readonly>
+                </div>
+            </div>
+            <div class="mt-3 text-muted small">
+                <i class="fas fa-lock me-1"></i> Vos informations de profil sont gérées exclusivement par la REGIDESO. Pour toute mise à jour, veuillez contacter votre agence.
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if meter %}
+<script>
+    const ctx = document.getElementById('clientChart').getContext('2d');
+    const chartLabels = [];
+    const chartData = [];
+    
+    {% for l in logs[:14]|reverse %}
+    chartLabels.push("{{ l.date_mesure.strftime('%d/%m') }}");
+    chartData.push({{ l.volume }});
+    {% endfor %}
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: chartLabels,
+            datasets: [{
+                label: 'Volume consommé (Litres)',
+                data: chartData,
+                borderColor: '#0284c7',
+                backgroundColor: 'rgba(2, 132, 199, 0.08)',
+                fill: true,
+                borderWidth: 3,
+                tension: 0.3,
+                pointBackgroundColor: '#0284c7'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+</script>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Gateway Mobile Simulator</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0f172a;
+            color: #f1f5f9;
+            padding: 30px 0;
+            min-height: 100vh;
+        }
+
+        .phone-frame {
+            width: 380px;
+            height: 780px;
+            background-color: #1e293b;
+            border: 12px solid #334155;
+            border-radius: 40px;
+            margin: 0 auto;
+            position: relative;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .phone-screen {
+            padding: 20px;
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .phone-header {
+            height: 30px;
+            background: #0f172a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+        }
+
+        .card-iot {
+            background-color: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+
+        .led {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        
+        .led-green { background-color: #22c55e; box-shadow: 0 0 8px #22c55e; }
+        .led-red { background-color: #ef4444; box-shadow: 0 0 8px #ef4444; }
+        .led-yellow { background-color: #eab308; box-shadow: 0 0 8px #eab308; }
+
+        .console-logs {
+            background-color: #020617;
+            font-family: monospace;
+            font-size: 0.75rem;
+            padding: 10px;
+            border-radius: 10px;
+            height: 120px;
+            overflow-y: auto;
+            color: #22c55e;
+            border: 1px solid #334155;
+        }
+
+        .phone-home-btn {
+            height: 40px;
+            background: #0f172a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-top: 1px solid #334155;
+        }
+        .home-bar {
+            width: 120px;
+            height: 5px;
+            background: #64748b;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="row">
+        <!-- Simulator Frame -->
+        <div class="col-md-6 mb-4">
+            <div class="phone-frame">
+                <!-- Status Bar -->
+                <div class="phone-header">
+                    <span>MajiSmart Mobile Gateway</span>
+                    <span>12:00 <i class="fas fa-battery-three-quarters ms-1"></i></span>
+                </div>
+
+                <!-- Phone Screen Content -->
+                <div class="phone-screen" id="app-screen">
+                    <!-- Title -->
+                    <div class="text-center mb-4 mt-2">
+                        <i class="fas fa-satellite-dish text-info fs-3"></i>
+                        <h4 class="fw-bold text-white mb-0">IoT Gateway</h4>
+                        <small class="text-muted">Passerelle de transmission intelligente</small>
+                    </div>
+
+                    <!-- Dropdown selector of meters -->
+                    <div class="card-iot">
+                        <label class="form-label text-muted small text-uppercase fw-bold mb-1 d-block" style="font-size:0.7rem;">Choisir un Compteur à simuler</label>
+                        <select class="form-select bg-dark text-white border-secondary btn-sm" id="meterSelector" onchange="changeMeter(this.value)">
+                            {% for m in meters %}
+                            <option value="{{ m.id }}" {% if m.id == 'REG-GOMA-001' %}selected{% endif %}>{{ m.id }} ({{ m.utilisateur.nom if m.utilisateur else 'Non lié' }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Status LED Card -->
+                    <div class="card-iot">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="led led-green" id="net-led"></span>
+                                <span class="small fw-bold" id="net-status">Mode En Ligne (Connecté)</span>
+                            </div>
+                            <span class="badge bg-secondary" id="sync-badge">API Sync active</span>
+                        </div>
+                    </div>
+
+                    <!-- Meter Volume metrics -->
+                    <div class="card-iot">
+                        <div class="row text-center">
+                            <div class="col-6 border-end border-secondary">
+                                <h6 class="text-uppercase small text-muted">Index Compteur</h6>
+                                <h3 class="fw-bold text-info mb-0" id="meter-index">0.00 L</h3>
+                            </div>
+                            <div class="col-6">
+                                <h6 class="text-uppercase small text-muted">Seuil IA d'alerte</h6>
+                                <h3 class="fw-bold text-warning mb-0" id="meter-threshold">10.00 L</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Local Storage queue -->
+                    <div class="card-iot">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0 small text-uppercase text-muted">Historique Local (Mémoire Hors Ligne)</h6>
+                            <span class="badge bg-danger" id="local-count">0 relevé(s)</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-danger" id="local-progress" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Gateway Control Panel -->
+                    <div class="card-iot">
+                        <h6 class="text-uppercase small text-muted mb-3">Panneau de simulation matériel</h6>
+                        
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <button onclick="simulateConsumption(0.5)" class="btn btn-outline-info btn-sm w-100 py-2" id="btn-conso"><i class="fas fa-plus me-1"></i>Débit (+0.5L)</button>
+                            </div>
+                            <div class="col-6">
+                                <button onclick="simulateLeak()" class="btn btn-outline-danger btn-sm w-100 py-2" id="btn-leak"><i class="fas fa-water me-1"></i>Simuler Fuite</button>
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" role="switch" id="offline-switch" onchange="toggleNetworkMode(this.checked)">
+                            <label class="form-check-label text-warning small" for="offline-switch">Simuler coupure réseau (Mode Hors Ligne)</label>
+                        </div>
+                    </div>
+
+                    <!-- Live Log Terminal -->
+                    <div class="console-logs mt-auto" id="console-screen">
+                        [SYSTEM] Passerelle IoT initialisée.<br>
+                        [SYSTEM] Recherche de compteur REG-GOMA-001...
+                    </div>
+                </div>
+
+                <!-- Home button -->
+                <div class="phone-home-btn">
+                    <div class="home-bar"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Documentation Card (Right side) -->
+        <div class="col-md-6">
+            <div class="card bg-dark text-white border-secondary p-4 h-100">
+                <h4 class="fw-bold text-info mb-3"><i class="fas fa-info-circle me-2"></i>Fonctionnement Académique du Simulateur</h4>
+                <p>Le simulateur permet de démontrer la robustesse du protocole de communication spécifié dans le chapitre 2 de votre mémoire.</p>
+                <hr class="border-secondary">
+                
+                <h5 class="fw-bold text-warning mb-2">Cas d'usages simulables :</h5>
+                <ul class="lh-lg">
+                    <li><strong>Mode Hors Ligne (Offline Storage) :</strong> Cochez l'interrupteur pour simuler une déconnexion (perte de signal GPRS à Goma). En cliquant sur "+0.5L", la consommation augmente et se stocke dans la file d'attente locale (Historique Local).</li>
+                    <li><strong>Reconnexion & Synchronisation Automatique :</strong> Décochez l'interrupteur. Le simulateur détecte le retour du réseau, vide instantanément la file d'attente locale en transmettant toutes les données accumulées au serveur et synchronise l'état.</li>
+                </ul>
+                <div class="alert alert-secondary bg-opacity-25 mt-3 py-2 small border-secondary text-light">
+                    <i class="fas fa-code me-2"></i><strong>Données brutes transmises à l'API :</strong><br>
+                    <code id="api-payload-format">REG-GOMA-001;[Volume]</code>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentVolume = 0.0;
+    let threshold = 10.0;
+    let offlineMode = false;
+    let localQueue = [];
+    let meterId = "REG-GOMA-001";
+    let syncIntervalId = null;
+
+    const netLed = document.getElementById('net-led');
+    const netStatus = document.getElementById('net-status');
+    const meterIndexDisp = document.getElementById('meter-index');
+    const thresholdDisp = document.getElementById('meter-threshold');
+    const localCountDisp = document.getElementById('local-count');
+    const localProgress = document.getElementById('local-progress');
+    const consoleScreen = document.getElementById('console-screen');
+
+    function logToConsole(msg, type="INFO") {
+        const timestamp = new Date().toLocaleTimeString();
+        consoleScreen.innerHTML += `<br>[${timestamp}] [${type}] ${msg}`;
+        consoleScreen.scrollTop = consoleScreen.scrollHeight;
+    }
+
+    function changeMeter(newId) {
+        meterId = newId;
+        logToConsole(`Compteur actif change pour : ${meterId}`, "SYSTEM");
+        
+        if (offlineMode) return;
+        
+        fetch(`/api/state?meter_id=${meterId}`)
+        .then(r => r.json())
+        .then(state => {
+            currentVolume = state.logs.length > 0 ? parseFloat(state.logs[0].volume) : 0.0;
+            meterIndexDisp.innerText = currentVolume.toFixed(2) + " L";
+            threshold = state.seuil_actuel;
+            thresholdDisp.innerText = threshold.toFixed(2) + " L";
+            logToConsole(`Index recharge depuis le serveur : ${currentVolume.toFixed(2)}L, seuil : ${threshold.toFixed(2)}L`, "SYSTEM");
+        })
+        .catch(err => {
+            logToConsole("Erreur de synchronisation de l'index compteur.", "ERROR");
+        });
+    }
+
+    // Débit d'eau
+    function simulateConsumption(val) {
+        currentVolume += val;
+        meterIndexDisp.innerText = currentVolume.toFixed(2) + " L";
+        logToConsole(`Debit de +${val}L mesure. Index courant : ${currentVolume.toFixed(2)}L`);
+
+        if (offlineMode) {
+            localQueue.push({
+                volume: currentVolume,
+                timestamp: new Date().toISOString()
+            });
+            updateLocalProgress();
+            logToConsole("Reseau absent : Stockage de la mesure en memoire flash locale.", "OFFLINE");
+        }
+    }
+
+    // Simuler une fuite massive
+    function simulateLeak() {
+        logToConsole("Simulation d'une fuite d'eau massive lancee...", "WARNING");
+        let count = 0;
+        let interval = setInterval(() => {
+            if (count >= 10) {
+                clearInterval(interval);
+                return;
+            }
+            simulateConsumption(1.5);
+            count++;
+        }, 1000);
+    }
+
+    // Activer / Désactiver réseau
+    function toggleNetworkMode(isOffline) {
+        offlineMode = isOffline;
+        if (offlineMode) {
+            netLed.className = "led led-red";
+            netStatus.innerText = "Mode Hors Ligne (Deconnecte)";
+            logToConsole("Reseau deconnecte. Mode de stockage local active.", "SYSTEM");
+        } else {
+            netLed.className = "led led-yellow";
+            netStatus.innerText = "Reconnexion automatique...";
+            logToConsole("Reseau detecte. Tentative de reconnexion...", "SYSTEM");
+            
+            setTimeout(() => {
+                netLed.className = "led led-green";
+                netStatus.innerText = "Mode En Ligne (Connecte)";
+                logToConsole("Connexion etablie avec le serveur REGIDESO !", "SYSTEM");
+                flushLocalQueue();
+            }, 1500);
+        }
+    }
+
+    function updateLocalProgress() {
+        const count = localQueue.length;
+        localCountDisp.innerText = `${count} releve(s)`;
+        const w = Math.min(100, count * 10);
+        localProgress.style.width = w + "%";
+    }
+
+    // Vider la file d'attente locale
+    function flushLocalQueue() {
+        if (localQueue.length === 0) return;
+        logToConsole(`Synchronisation en cours de ${localQueue.length} releves en attente...`, "SYSTEM");
+        
+        let delay = 0;
+        while(localQueue.length > 0) {
+            const item = localQueue.shift();
+            setTimeout(() => {
+                sendSyncRequest(item.volume);
+                updateLocalProgress();
+            }, delay);
+            delay += 600;
+        }
+    }
+
+    // Effectuer l'appel à l'API sync
+    function sendSyncRequest(volumeValue) {
+        if (offlineMode) return;
+
+        const payload = `${meterId};${volumeValue.toFixed(3)}`;
+        
+        fetch('/api/sync', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'text/plain'
+            },
+            body: payload
+        })
+        .then(response => response.text())
+        .then(data => {
+            logToConsole(`Payload transmis: "${payload}"`, "TX");
+            logToConsole(`Reponse recue: "${data}"`, "RX");
+            
+            if (data.includes(';')) {
+                const parts = data.split(';');
+                const serverThreshold = parseFloat(parts[1].trim());
+                threshold = serverThreshold;
+                thresholdDisp.innerText = threshold.toFixed(2) + " L";
+            }
+        })
+        .catch(err => {
+            logToConsole("Erreur de communication avec le serveur API.", "ERROR");
+        });
+    }
+
+    // Sync périodique (toutes les 4 secondes)
+    function startPeriodicSync() {
+        syncIntervalId = setInterval(() => {
+            if (!offlineMode) {
+                sendSyncRequest(currentVolume);
+            }
+        }, 4000);
+    }
+
+    // Charger l'index de départ
+    changeMeter(meterId);
+    
+    // Démarrer la boucle de sync automatique
+    startPeriodicSync();
+    
+</script>
+</body>
+</html>

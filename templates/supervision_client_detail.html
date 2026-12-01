@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Détails Abonné | REGIDESO</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-body: #f4f6fa;
+            --sidebar-bg: #1e293b;
+            --sidebar-active: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+            --primary: #0284c7;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+        }
+
+        .sidebar {
+            height: 100vh;
+            width: 260px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background-color: var(--sidebar-bg);
+            color: #fff;
+            padding-top: 20px;
+            z-index: 100;
+        }
+
+        .sidebar .brand {
+            padding: 10px 25px 25px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .sidebar a {
+            padding: 12px 25px;
+            text-decoration: none;
+            font-size: 1rem;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            transition: all 0.3s;
+        }
+
+        .sidebar a i {
+            margin-right: 15px;
+            width: 20px;
+            font-size: 1.1rem;
+        }
+
+        .sidebar a:hover, .sidebar a.active {
+            color: #fff;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-left: 4px solid var(--sidebar-active);
+        }
+        
+        .sidebar a.active {
+            background-color: rgba(14, 165, 233, 0.15);
+        }
+
+        .main-content {
+            margin-left: 260px;
+            padding: 30px;
+            min-height: 100vh;
+        }
+
+        .info-card, .table-container {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 30px;
+        }
+        
+        .navbar-top {
+            background: #fff;
+            box-shadow: var(--card-shadow);
+            border-radius: 16px;
+            padding: 15px 30px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar">
+    <div class="brand">
+        <h3 class="mb-0 text-white fw-bold"><i class="fas fa-tint text-info me-2"></i>MajiSmart</h3>
+        <small class="text-muted text-uppercase tracking-wider" style="font-size: 0.7rem; letter-spacing: 2px;">REGIDESO GOMA</small>
+    </div>
+    <a href="/clients" class="active"><i class="fas fa-users"></i>Abonnés</a>
+    <a href="/guide"><i class="fas fa-book-open"></i>Guide d'utilisation</a>
+    <div class="border-top border-secondary my-3"></div>
+    <a href="/logout" class="text-danger mt-5"><i class="fas fa-sign-out-alt"></i>Déconnexion</a>
+</div>
+
+<!-- Main Content -->
+<div class="main-content">
+    <div class="navbar-top">
+        <div>
+            <h4 class="mb-0 fw-bold text-dark"><a href="/clients" class="text-decoration-none text-muted"><i class="fas fa-chevron-left me-2"></i>Abonnés</a> / Fiche de {{ client.nom }}</h4>
+            <small class="text-muted">Supervision technique et prévisions de la demande</small>
+        </div>
+        <div>
+            <span class="badge bg-{{ 'success' if client.is_active else 'danger' }} px-3 py-2 fs-6">
+                Compte {{ 'Activé' if client.is_active else 'Désactivé' }}
+            </span>
+        </div>
+    </div>
+
+    <!-- Anomalies signalées -->
+    {% if anomalies_dyn %}
+    <div class="alert alert-warning shadow-sm mb-4" style="border-radius: 12px;">
+        <h6 class="fw-bold mb-2"><i class="fas fa-exclamation-triangle me-2"></i>Anomalies détectées sur ce ménage :</h6>
+        <ul class="mb-0 ps-3">
+            {% for anomaly in anomalies_dyn %}
+            <li class="small">{{ anomaly }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <!-- Client and Meter Row -->
+    <div class="row">
+        <!-- Client Profile Details -->
+        <div class="col-md-6">
+            <div class="info-card h-100">
+                <h5 class="fw-bold mb-4 border-bottom pb-2 text-dark"><i class="fas fa-id-card text-primary me-2"></i>Profil de l'Abonné</h5>
+                <table class="table table-borderless align-middle mb-0">
+                    <tr>
+                        <td class="text-muted" style="width: 35%;">N° Client :</td>
+                        <td class="fw-bold text-secondary">#{{ client.id }}</td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">Nom Complet :</td>
+                        <td class="fw-bold text-dark">{{ client.nom }}</td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">Adresse E-mail :</td>
+                        <td class="fw-bold text-dark">{{ client.email }}</td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">Date de Création :</td>
+                        <td>{{ client.date_creation.strftime('%d/%m/%Y') }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- Meter Configuration -->
+        <div class="col-md-6">
+            <div class="info-card h-100">
+                <h5 class="fw-bold mb-4 border-bottom pb-2 text-dark"><i class="fas fa-tachometer-alt text-primary me-2"></i>Paramètres du Compteur</h5>
+                {% if meter %}
+                <table class="table table-borderless align-middle mb-0">
+                    <tr>
+                        <td class="text-muted" style="width: 45%;">ID Compteur :</td>
+                        <td class="fw-bold text-primary">{{ meter.id }}</td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">Seuil d'Alerte Actuel :</td>
+                        <td class="fw-bold text-dark">{{ meter.seuil_actuel|round(2) }} Litres</td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">État Opérationnel :</td>
+                        <td>
+                            <span class="badge bg-{{ 'success' if meter.etat == 'active' else 'secondary' }}">
+                                {{ meter.etat|upper }}
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted">Mode Prédicteur :</td>
+                        <td>{{ 'IA Active' if meter.mode_ia else 'IA Désactivée' }}</td>
+                    </tr>
+                </table>
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="fas fa-times-circle text-danger mb-2" style="font-size: 2.5rem;"></i>
+                    <p>Aucun compteur d'eau associé à ce client.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Estimation du seuil de consommation journalier -->
+    {% if meter %}
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="info-card">
+                <h5 class="fw-bold mb-2"><i class="fas fa-calculator text-primary me-2"></i>Estimation du Seuil Journalier Recommandé</h5>
+                <p class="text-muted small">Calculez le budget d'eau journalier conseillé pour cet abonné basé sur son historique de consommation :</p>
+                
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-8">
+                        <select id="modelSelect" class="form-select fw-semibold">
+                            <option value="RF" selected>Estimation recommandée (Habitudes & Variations régulières)</option>
+                            <option value="RL">Tendance générale à long terme (Linéaire)</option>
+                            <option value="RLog">Évaluation du risque de forte surconsommation (%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-primary w-100 fw-bold" onclick="runClientAI()">
+                            <i class="fas fa-sync-alt me-1"></i>Calculer le seuil
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="ai-alert" style="display:none;" class="alert alert-success mt-3 py-2 text-center small"></div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Consumption Chart & Details -->
+    {% if meter %}
+    <div class="row mt-4">
+        <div class="col-md-8">
+            <div class="table-container">
+                <h5 class="fw-bold mb-4"><i class="fas fa-chart-bar text-primary me-2"></i>Historique récent de consommation</h5>
+                <canvas id="consumptionChart" style="max-height: 300px;"></canvas>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="table-container h-100">
+                <h5 class="fw-bold mb-3"><i class="fas fa-bell text-danger me-2"></i>Historique des Alertes</h5>
+                <div style="max-height: 300px; overflow-y: auto;">
+                    <ul class="list-group list-group-flush">
+                        {% for alert in alerts %}
+                        <li class="list-group-item px-0 py-2">
+                            <div class="d-flex justify-content-between">
+                                <span class="badge bg-{{ 'danger' if alert.type_alerte == 'leak' else 'warning' }} text-uppercase" style="font-size:0.65rem;">{{ alert.type_alerte }}</span>
+                                <small class="text-muted">{{ alert.date_alerte.strftime('%d/%m/%Y') }}</small>
+                            </div>
+                            <small class="text-dark d-block mt-1">{{ alert.message }}</small>
+                        </li>
+                        {% else %}
+                        <li class="list-group-item text-center text-muted py-4">Aucune alerte émise</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Tables -->
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="table-container">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Consommations journalières</h5>
+                </div>
+                <div style="max-height: 250px; overflow-y: auto;">
+                    <table class="table table-hover table-sm">
+                        <thead>
+                            <tr>
+                                <th>Date de mesure</th>
+                                <th>Volume (L)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for c in consumptions %}
+                            <tr>
+                                <td>{{ c.date_mesure.strftime('%d/%m/%Y à %H:%M:%S') }}</td>
+                                <td class="fw-bold text-primary">{{ c.volume }} L</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted">Aucun relevé</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="table-container">
+                <h5 class="fw-bold mb-3">Historique des Prédictions IA</h5>
+                <div style="max-height: 250px; overflow-y: auto;">
+                    <table class="table table-hover table-sm">
+                        <thead>
+                            <tr>
+                                <th>Cible</th>
+                                <th>Modèle</th>
+                                <th>Résultat</th>
+                                <th>Confiance R²</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in predictions %}
+                            <tr>
+                                <td>{{ p.target_date.strftime('%d/%m/%Y') }}</td>
+                                <td><span class="badge bg-secondary">{{ p.modele }}</span></td>
+                                <td class="fw-bold text-info">
+                                    {% if p.modele == 'Régression logistique' %}
+                                        {{ p.resultat }}% (Risque Pic)
+                                    {% else %}
+                                        {{ p.resultat }} L
+                                    {% endif %}
+                                </td>
+                                <td>{{ p.confiance_modele }}%</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center text-muted">Aucune prédiction passée</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% if meter %}
+<script>
+    // Configuration Graphique Relevés
+    const ctx = document.getElementById('consumptionChart').getContext('2d');
+    const labels = [];
+    const data = [];
+    
+    {% for c in consumptions[:15]|reverse %}
+    labels.push("{{ c.date_mesure.strftime('%d/%m') }}");
+    data.push({{ c.volume }});
+    {% endfor %}
+
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Consommation (L)',
+                data: data,
+                backgroundColor: '#0284c7',
+                borderRadius: 6
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true }
+            }
+        }
+    });
+
+    const meterId = "{{ meter.id }}";
+
+    function runClientAI() {
+        const btn = document.querySelector('button[onclick="runClientAI()"]');
+        const alertBox = document.getElementById('ai-alert');
+        const modelSelect = document.getElementById('modelSelect');
+        const modelType = modelSelect.value;
+        const modelLabel = modelSelect.options[modelSelect.selectedIndex].text;
+        
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Calcul en cours...';
+        
+        const fd = new FormData();
+        fd.append('meter_id', meterId);
+        fd.append('model_type', modelType);
+        
+        fetch('/run_ai', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-calculator me-1"></i>Exécuter le Modèle';
+            
+            if(res.status === 'success') {
+                alertBox.style.display = 'block';
+                alertBox.className = 'alert alert-success mt-2 py-2 text-center small';
+                
+                if (modelType === 'RLog') {
+                    alertBox.innerHTML = `<i class="fas fa-check-circle me-1"></i> <strong>${res.modele}</strong> exécuté avec succès ! Risque de pic estimé : <strong>${res.resultat}%</strong>`;
+                } else {
+                    alertBox.innerHTML = `<i class="fas fa-check-circle me-1"></i> <strong>${res.modele}</strong> exécuté avec succès ! Demande estimée : <strong>${res.resultat} L</strong> (Confiance : ${res.confiance_modele}%)`;
+                }
+                
+                setTimeout(() => location.reload(), 3500);
+            } else {
+                alertBox.style.display = 'block';
+                alertBox.className = 'alert alert-danger mt-2 py-2 text-center small';
+                alertBox.innerText = res.message || "Erreur lors du calcul.";
+            }
+        });
+    }
+</script>
+{% endif %}
+</body>
+</html>

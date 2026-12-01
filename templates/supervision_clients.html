@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des Abonnés | REGIDESO</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-body: #f4f6fa;
+            --sidebar-bg: #1e293b;
+            --sidebar-active: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+            --primary: #0284c7;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+        }
+
+        .sidebar {
+            height: 100vh;
+            width: 260px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background-color: var(--sidebar-bg);
+            color: #fff;
+            padding-top: 20px;
+            z-index: 100;
+        }
+
+        .sidebar .brand {
+            padding: 10px 25px 25px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .sidebar a {
+            padding: 12px 25px;
+            text-decoration: none;
+            font-size: 1rem;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            transition: all 0.3s;
+        }
+
+        .sidebar a i {
+            margin-right: 15px;
+            width: 20px;
+            font-size: 1.1rem;
+        }
+
+        .sidebar a:hover, .sidebar a.active {
+            color: #fff;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-left: 4px solid var(--sidebar-active);
+        }
+        
+        .sidebar a.active {
+            background-color: rgba(14, 165, 233, 0.15);
+        }
+
+        .main-content {
+            margin-left: 260px;
+            padding: 30px;
+            min-height: 100vh;
+        }
+
+        .table-container {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--card-shadow);
+        }
+
+        .navbar-top {
+            background: #fff;
+            box-shadow: var(--card-shadow);
+            border-radius: 16px;
+            padding: 15px 30px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar">
+    <div class="brand">
+        <h3 class="mb-0 text-white fw-bold"><i class="fas fa-tint text-info me-2"></i>MajiSmart</h3>
+        <small class="text-muted text-uppercase tracking-wider" style="font-size: 0.7rem; letter-spacing: 2px;">REGIDESO GOMA</small>
+    </div>
+    <a href="/clients" class="active"><i class="fas fa-users"></i>Abonnés</a>
+    <a href="/guide"><i class="fas fa-book-open"></i>Guide d'utilisation</a>
+    <div class="border-top border-secondary my-3"></div>
+    <a href="/logout" class="text-danger mt-5"><i class="fas fa-sign-out-alt"></i>Déconnexion</a>
+</div>
+
+<!-- Main Content -->
+<div class="main-content">
+    <div class="navbar-top">
+        <div>
+            <h4 class="mb-0 fw-bold text-dark">Suivi & Supervision de la Distribution</h4>
+            <small class="text-muted">Superviser la consommation et gérer les accès abonnés</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/reports/export?format=csv" class="btn btn-outline-secondary fw-bold">
+                <i class="fas fa-file-csv me-1"></i>Exporter CSV
+            </a>
+            <a href="/reports/export?format=pdf" class="btn btn-outline-danger fw-bold">
+                <i class="fas fa-file-pdf me-1"></i>Exporter PDF
+            </a>
+            <button class="btn btn-primary fw-bold px-4" data-bs-toggle="modal" data-bs-target="#createClientModal">
+                <i class="fas fa-user-plus me-2"></i>Créer compte client
+            </button>
+        </div>
+    </div>
+
+    <!-- Notifications Flashed -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert" style="border-radius: 12px;">
+                    <i class="fas fa-info-circle me-2"></i>{{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <!-- Vue de la consommation totale et agrégation municipale -->
+    <div class="row mb-4 g-3">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: white;">
+                <div class="card-body p-4 text-white">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h6 class="text-uppercase mb-0 tracking-wider" style="font-size: 0.8rem; opacity: 0.9;">Consommation Totale Consolidée</h6>
+                        <i class="fas fa-hand-holding-water fs-4 opacity-75"></i>
+                    </div>
+                    <h2 class="fw-bold mb-1">{{ conso_total }} L</h2>
+                    <p class="small mb-0 text-light opacity-75">Volume total réel consommé sur {{ municipal_stats.nb_jours }} jours</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: #ffffff;">
+                <div class="card-body p-4">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h6 class="text-uppercase text-muted mb-0" style="font-size: 0.8rem;">Prévision Municipale (J+1)</h6>
+                        <i class="fas fa-city fs-4 text-primary"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-1">{{ municipal_stats.pred_rf }} L</h2>
+                    <p class="small text-muted mb-0">
+                        Random Forest | Tendance Linéaire : <strong>{{ municipal_stats.pred_lin }} L</strong>
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 16px; background: #ffffff;">
+                <div class="card-body p-4">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h6 class="text-uppercase text-muted mb-0" style="font-size: 0.8rem;">Moyenne & Risque Municipal</h6>
+                        <i class="fas fa-chart-area fs-4 text-info"></i>
+                    </div>
+                    <h2 class="fw-bold text-dark mb-1">{{ municipal_stats.moyenne_journaliere }} L/j</h2>
+                    <p class="small text-muted mb-0">
+                        Risque de pic : <strong>{{ municipal_stats.probabilite_pic }}%</strong> | Confiance R2 : <strong>{{ municipal_stats.confiance_modele }}%</strong>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <!-- Recherche -->
+        <form method="GET" action="/clients" class="row g-3 mb-4">
+            <div class="col-md-9">
+                <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" name="search" placeholder="Rechercher par nom ou e-mail..." value="{{ search }}">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100"><i class="fas fa-search me-1"></i>Rechercher</button>
+            </div>
+        </form>
+
+        <!-- Liste des abonnés -->
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>N° ID</th>
+                        <th>Nom & Prénom</th>
+                        <th>Adresse E-mail</th>
+                        <th>N° Compteur</th>
+                        <th>Anomalies / Alertes</th>
+                        <th>Statut Compte</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in clients %}
+                    <tr>
+                        <td class="fw-bold text-secondary">#{{ item.user.id }}</td>
+                        <td class="fw-bold text-dark">{{ item.user.nom }}</td>
+                        <td>{{ item.user.email }}</td>
+                        <td>
+                            {% if item.meter %}
+                                <span class="badge bg-info text-dark fw-bold"><i class="fas fa-tachometer-alt me-1"></i>{{ item.meter.id }}</span>
+                            {% else %}
+                                <span class="text-muted small">Aucun lié</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.anomalies %}
+                                {% for anomaly in item.anomalies %}
+                                    <span class="badge bg-danger mb-1" style="font-size: 0.75rem;">{{ anomaly }}</span>
+                                {% endfor %}
+                            {% else %}
+                                <span class="badge bg-success" style="font-size: 0.75rem;">Normal</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if item.user.is_active %}
+                                <span class="badge bg-success">Actif</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Désactivé</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="btn-group">
+                                <a href="/client/{{ item.user.id }}" class="btn btn-sm btn-outline-primary" title="Fiche technique & Prédictions">
+                                    <i class="fas fa-chart-line"></i>
+                                </a>
+                                <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#editClientModal{{ item.user.id }}" title="Modifier">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <form method="POST" action="/client/{{ item.user.id }}/toggle" style="display:inline-block;">
+                                    <button type="submit" class="btn btn-sm btn-outline-{{ 'danger' if item.user.is_active else 'success' }}" title="{{ 'Désactiver' if item.user.is_active else 'Activer' }}">
+                                        <i class="fas fa-{{ 'user-slash' if item.user.is_active else 'user-check' }}"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Modal Edition Client -->
+                    <div class="modal fade" id="editClientModal{{ item.user.id }}" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fw-bold">Modifier l'Abonné #{{ item.user.id }}</h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <form method="POST" action="/client/{{ item.user.id }}/edit">
+                                    <div class="modal-body">
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Nom complet</label>
+                                            <input type="text" class="form-control" name="nom" value="{{ item.user.nom }}" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Adresse E-mail</label>
+                                            <input type="email" class="form-control" name="email" value="{{ item.user.email }}" required>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Associer un compteur</label>
+                                            <input type="text" class="form-control" name="meter_id" placeholder="Ex: REG-GOMA-001" value="{{ item.meter.id if item.meter else '' }}">
+                                            <small class="text-muted">Laissez vide ou modifiez pour lier un autre compteur.</small>
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                                        <button type="submit" class="btn btn-primary">Enregistrer les modifications</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-muted py-5">Aucun abonné correspondant aux critères</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Création Client -->
+<div class="modal fade" id="createClientModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fas fa-user-plus text-primary me-2"></i>Créer un Compte Client</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="/clients/create">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Nom complet</label>
+                        <input type="text" class="form-control" name="nom" placeholder="Ex: Jean-Pierre Kabangu" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Adresse E-mail</label>
+                        <input type="email" class="form-control" name="email" placeholder="Ex: kabangu@gmail.com" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Mot de passe initial</label>
+                        <input type="password" class="form-control" name="password" placeholder="••••••••" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Associer un compteur</label>
+                        <input type="text" class="form-control" name="meter_id" placeholder="Ex: REG-GOMA-001">
+                        <small class="text-muted">Si le compteur n'existe pas, il sera automatiquement créé et affecté.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Créer le compte</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

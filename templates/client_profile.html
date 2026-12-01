@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Profil | MajiSmart</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-body: #f8fafc;
+            --primary: #0284c7;
+            --accent: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+        }
+
+        .navbar-custom {
+            background-color: #0f172a;
+            box-shadow: var(--card-shadow);
+        }
+
+        .navbar-custom .navbar-brand, .navbar-custom .nav-link {
+            color: #f1f5f9;
+        }
+
+        .navbar-custom .nav-link:hover, .navbar-custom .nav-link.active {
+            color: var(--accent);
+        }
+
+        .client-card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: var(--card-shadow);
+            border: none;
+            margin-bottom: 25px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navigation Bar -->
+<nav class="navbar navbar-expand-lg navbar-custom py-3 mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/home"><i class="fas fa-tint text-info me-2"></i>MajiSmart</a>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a class="nav-link" href="/home">Mon Dashboard</a></li>
+                <li class="nav-item"><a class="nav-link" href="/consumption">Ma Consommation</a></li>
+                <li class="nav-item"><a class="nav-link" href="/prediction">Prévision Personnelle</a></li>
+                <li class="nav-item"><a class="nav-link active" href="/profile">Mon Profil</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category if category != 'error' else 'danger' }} text-center py-2 mb-4">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="row">
+        <!-- Client Profile Details -->
+        <div class="col-md-6 mb-4">
+            <div class="client-card h-100">
+                <h4 class="fw-bold mb-4 text-dark"><i class="fas fa-user-circle text-primary me-2"></i>Mes Informations</h4>
+                
+                <table class="table table-borderless align-middle fs-6">
+                    <tr class="border-bottom">
+                        <td class="text-muted py-3">Identifiant Client :</td>
+                        <td class="fw-bold text-secondary">#{{ client.id }}</td>
+                    </tr>
+                    <tr class="border-bottom">
+                        <td class="text-muted py-3">Nom & Prénom :</td>
+                        <td class="fw-bold text-dark">{{ client.nom }}</td>
+                    </tr>
+                    <tr class="border-bottom">
+                        <td class="text-muted py-3">Adresse E-mail :</td>
+                        <td class="fw-bold text-dark">{{ client.email }}</td>
+                    </tr>
+                    <tr class="border-bottom">
+                        <td class="text-muted py-3">Type de profil :</td>
+                        <td class="fw-bold text-dark"><span class="badge bg-primary">{{ client.role|upper }}</span></td>
+                    </tr>
+                    <tr>
+                        <td class="text-muted py-3">Inscrit depuis le :</td>
+                        <td class="fw-bold text-dark">{{ client.date_creation.strftime('%d/%m/%Y') }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- Password Change Card -->
+        <div class="col-md-6 mb-4">
+            <div class="client-card h-100">
+                <h4 class="fw-bold mb-4 text-dark"><i class="fas fa-key text-primary me-2"></i>Changer de mot de passe</h4>
+                
+                <form method="POST" action="/profile">
+                    <div class="mb-3">
+                        <label class="form-label text-muted fw-bold small">Mot de passe actuel</label>
+                        <input type="password" class="form-control" name="old_password" required placeholder="••••••••">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label text-muted fw-bold small">Nouveau mot de passe</label>
+                        <input type="password" class="form-control" name="new_password" required placeholder="••••••••">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary fw-bold mt-2"><i class="fas fa-sync-alt me-1"></i>Mettre à jour</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+</body>
+</html>

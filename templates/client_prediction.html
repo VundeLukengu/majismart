@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mes Prédictions IA | MajiSmart</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-body: #f8fafc;
+            --primary: #0284c7;
+            --accent: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+        }
+
+        .navbar-custom {
+            background-color: #0f172a;
+            box-shadow: var(--card-shadow);
+        }
+
+        .navbar-custom .navbar-brand, .navbar-custom .nav-link {
+            color: #f1f5f9;
+        }
+
+        .navbar-custom .nav-link:hover, .navbar-custom .nav-link.active {
+            color: var(--accent);
+        }
+
+        .client-card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: var(--card-shadow);
+            border: none;
+            margin-bottom: 25px;
+        }
+        
+        .ai-indicator-box {
+            border-radius: 16px;
+            padding: 20px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navigation Bar -->
+<nav class="navbar navbar-expand-lg navbar-custom py-3 mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/home"><i class="fas fa-tint text-info me-2"></i>MajiSmart</a>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item"><a class="nav-link" href="/home">Mon Dashboard</a></li>
+                <li class="nav-item"><a class="nav-link" href="/consumption">Ma Consommation</a></li>
+                <li class="nav-item"><a class="nav-link active" href="/prediction">Prévision Personnelle</a></li>
+                <li class="nav-item"><a class="nav-link" href="/profile">Mon Profil</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="row">
+        <!-- Main Prediction Card -->
+        <div class="col-md-7 mb-4">
+            <div class="client-card h-100">
+                <h4 class="fw-bold mb-3 text-dark"><i class="fas fa-robot text-primary me-2"></i>Prévision de la Demande</h4>
+                <p class="text-muted">Chaque nuit à minuit (ou sur déclenchement de la REGIDESO), nos modèles prédictifs évaluent votre consommation future.</p>
+                
+                {% if latest_pred %}
+                <div class="row g-3 mt-3">
+                    <div class="col-md-6">
+                        <div class="ai-indicator-box bg-primary bg-opacity-10 text-primary">
+                            <h6 class="text-uppercase small fw-bold">Dernière prédiction calculée</h6>
+                            {% if latest_pred.modele == 'Régression logistique' %}
+                                <h2 class="display-6 fw-bold mb-0">{{ latest_pred.resultat }}%</h2>
+                                <small>Risque de pic (RLog)</small>
+                            {% else %}
+                                <h2 class="display-6 fw-bold mb-0">{{ latest_pred.resultat }} L</h2>
+                                <small>Volume estimé ({{ latest_pred.modele }})</small>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        {% set risk = latest_pred.probabilite_pic %}
+                        <div class="ai-indicator-box bg-{{ 'danger' if risk > 70 else ('warning' if risk > 30 else 'success') }} bg-opacity-10 text-{{ 'danger' if risk > 70 else ('warning text-dark' if risk > 30 else 'success') }}">
+                            <h6 class="text-uppercase small fw-bold">Probabilité de Pic de Demande</h6>
+                            <h2 class="display-6 fw-bold mb-0">{{ risk }}%</h2>
+                            <small>
+                                {% if risk > 70 %}
+                                ÉLEVÉ (Modérez vos usages)
+                                {% elif risk > 30 %}
+                                MOYEN (Activité normale)
+                                {% else %}
+                                FAIBLE (Réseau disponible)
+                                {% endif %}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="alert alert-info py-3 mt-4 small" style="border-radius:12px;">
+                    <i class="fas fa-shield-alt me-2"></i><strong>Indice de Confiance R² :</strong> {{ latest_pred.confiance_modele }}%.
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="fas fa-brain text-info mb-2" style="font-size: 2.5rem;"></i>
+                    <p>Aucune prédiction disponible. La REGIDESO n'a pas encore calculé de prévision pour votre compteur.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Tips Panel -->
+        <div class="col-md-5 mb-4">
+            <div class="client-card h-100 bg-dark text-white">
+                <h5 class="fw-bold mb-3"><i class="fas fa-hand-holding-water text-info me-2"></i>Conseils de gestion</h5>
+                <p class="small text-muted">Ajustez vos habitudes en fonction des prévisions pour réduire votre facture.</p>
+                
+                <ul class="list-group list-group-flush bg-transparent text-white mt-3">
+                    <li class="list-group-item bg-transparent text-white border-secondary px-0 py-3">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-shower text-info fs-4 me-3"></i>
+                            <div>
+                                <strong class="d-block small">Éviter les heures de pointe</strong>
+                                <span class="small text-muted" style="font-size:0.75rem;">Limitez les gros volumes en début de soirée (18h-20h) pour équilibrer la distribution municipale.</span>
+                            </div>
+                        </div>
+                    </li>
+                    <li class="list-group-item bg-transparent text-white border-secondary px-0 py-3">
+                        <div class="d-flex align-items-center">
+                            <i class="fas fa-piggy-bank text-info fs-4 me-3"></i>
+                            <div>
+                                <strong class="d-block small">Contrôle du seuil</strong>
+                                <span class="small text-muted" style="font-size:0.75rem;">Votre seuil quotidien actuel est fixé à {{ meter.seuil_actuel|round(1) if meter else '10.0' }} L.</span>
+                            </div>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Predictions History List -->
+    {% if predictions %}
+    <div class="client-card">
+        <h5 class="fw-bold mb-3"><i class="fas fa-history text-primary me-2"></i>Historique des prédictions</h5>
+        <div class="table-responsive">
+            <table class="table table-striped table-sm">
+                <thead>
+                    <tr>
+                        <th>Date de calcul</th>
+                        <th>Cible du relevé</th>
+                        <th>Modèle exécuté</th>
+                        <th>Résultat</th>
+                        <th>Indice R²</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in predictions %}
+                    <tr>
+                        <td class="text-secondary">{{ p.date_prediction.strftime('%d/%m/%Y à %H:%M') }}</td>
+                        <td class="fw-bold text-dark">{{ p.target_date.strftime('%d/%m/%Y') }}</td>
+                        <td><span class="badge bg-secondary">{{ p.modele }}</span></td>
+                        <td class="fw-bold text-primary">
+                            {% if p.modele == 'Régression logistique' %}
+                                {{ p.resultat }}% (Risque Pic)
+                            {% else %}
+                                {{ p.resultat }} L
+                            {% endif %}
+                        </td>
+                        <td>{{ p.confiance_modele }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+</body>
+</html>

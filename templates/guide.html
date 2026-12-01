@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guide d'Utilisation | Plateforme REGIDESO</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-body: #f4f6fa;
+            --sidebar-bg: #1e293b;
+            --sidebar-active: #0ea5e9;
+            --card-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.05);
+            --primary: #0284c7;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-body);
+            color: #334155;
+        }
+
+        .sidebar {
+            height: 100vh;
+            width: 260px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background-color: var(--sidebar-bg);
+            color: #fff;
+            padding-top: 20px;
+            z-index: 100;
+        }
+
+        .sidebar .brand {
+            padding: 10px 25px 25px 25px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .sidebar a {
+            padding: 12px 25px;
+            text-decoration: none;
+            font-size: 1rem;
+            color: #94a3b8;
+            display: flex;
+            align-items: center;
+            transition: all 0.3s;
+        }
+
+        .sidebar a i {
+            margin-right: 15px;
+            width: 20px;
+            font-size: 1.1rem;
+        }
+
+        .sidebar a:hover, .sidebar a.active {
+            color: #fff;
+            background-color: rgba(255, 255, 255, 0.05);
+            border-left: 4px solid var(--sidebar-active);
+        }
+        
+        .sidebar a.active {
+            background-color: rgba(14, 165, 233, 0.15);
+        }
+
+        .main-content {
+            margin-left: 260px;
+            padding: 30px;
+            min-height: 100vh;
+        }
+
+        .navbar-top {
+            background: #fff;
+            box-shadow: var(--card-shadow);
+            border-radius: 16px;
+            padding: 15px 30px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .guide-card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 24px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .step-badge {
+            width: 36px;
+            height: 36px;
+            background-color: #0284c7;
+            color: white;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            margin-right: 15px;
+            flex-shrink: 0;
+        }
+
+        .cycle-box {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: #f1f5f9;
+            border-radius: 16px;
+            padding: 24px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar">
+    <div class="brand">
+        <h3 class="mb-0 text-white fw-bold"><i class="fas fa-tint text-info me-2"></i>MajiSmart</h3>
+        <small class="text-muted text-uppercase tracking-wider" style="font-size: 0.7rem; letter-spacing: 2px;">REGIDESO GOMA</small>
+    </div>
+    <a href="/clients"><i class="fas fa-users"></i>Abonnés</a>
+    <a href="/guide" class="active"><i class="fas fa-book-open"></i>Guide d'utilisation</a>
+    <div class="border-top border-secondary my-3"></div>
+    <a href="/logout" class="text-danger mt-5"><i class="fas fa-sign-out-alt"></i>Déconnexion</a>
+</div>
+
+<!-- Main Content -->
+<div class="main-content">
+    <div class="navbar-top">
+        <div>
+            <h4 class="mb-0 fw-bold text-dark"><i class="fas fa-book-open text-primary me-2"></i>Guide d'Utilisation de la Plateforme</h4>
+            <small class="text-muted">Manuel pratique pour les distributeurs et superviseurs de la REGIDESO</small>
+        </div>
+        <div>
+            <a href="/clients" class="btn btn-outline-primary btn-sm px-3">
+                <i class="fas fa-arrow-left me-1"></i>Retour aux Abonnés
+            </a>
+        </div>
+    </div>
+
+    <!-- Cycle de comptage journalier -->
+    <div class="cycle-box mb-4">
+        <div class="row align-items-center">
+            <div class="col-lg-8">
+                <h5 class="fw-bold text-info mb-2"><i class="fas fa-sync-alt me-2"></i>Principe du Cycle Journalier (00h00 &rarr; 23h59)</h5>
+                <p class="mb-2 text-light opacity-90">
+                    Chaque compteur intelligent compte l'eau consommée <strong>au fil de la journée</strong>. 
+                    La valeur envoyée augmente au fur et à mesure que les robinets sont ouverts (de 0 Litre à minuit jusqu'au total du jour).
+                </p>
+                <div class="d-flex flex-wrap gap-3 mt-3">
+                    <span class="badge bg-secondary p-2"><i class="fas fa-clock me-1 text-warning"></i><strong>00h00 :</strong> Réinitialisation automatique à 0 Litre</span>
+                    <span class="badge bg-secondary p-2"><i class="fas fa-chart-line me-1 text-info"></i><strong>En journée :</strong> Consommation cumulée en hausse</span>
+                    <span class="badge bg-secondary p-2"><i class="fas fa-check-circle me-1 text-success"></i><strong>23h59 :</strong> Consommation totale du jour consolidée</span>
+                </div>
+            </div>
+            <div class="col-lg-4 text-center mt-3 mt-lg-0">
+                <div class="p-3 bg-dark bg-opacity-50 rounded-3 border border-secondary">
+                    <i class="fas fa-hand-holding-water fs-1 text-info mb-2"></i>
+                    <h6 class="text-white mb-0">Consommation du Jour</h6>
+                    <small class="text-muted">1 ligne par jour &bull; Précision au litre près</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Module 1: Gestion des Abonnés -->
+        <div class="col-md-6">
+            <div class="guide-card h-100">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="step-badge">1</div>
+                    <h5 class="fw-bold mb-0 text-dark">Gestion des Comptes Abonnés</h5>
+                </div>
+                <p class="text-muted small">Comment gérer la liste des clients raccordés au réseau de distribution.</p>
+                
+                <ul class="list-unstyled mb-0 small">
+                    <li class="mb-3 d-flex align-items-start">
+                        <i class="fas fa-user-plus text-primary me-2 mt-1"></i>
+                        <div>
+                            <strong>Créer un compte :</strong> Cliquez sur <em>"Créer compte client"</em> en haut du tableau. Renseignez son nom, e-mail et attribuez-lui un numéro de compteur libre.
+                        </div>
+                    </li>
+                    <li class="mb-3 d-flex align-items-start">
+                        <i class="fas fa-edit text-warning me-2 mt-1"></i>
+                        <div>
+                            <strong>Modifier un abonné :</strong> Cliquez sur l'icône de crayon jaune pour mettre à jour les coordonnées ou changer le compteur rattaché.
+                        </div>
+                    </li>
+                    <li class="d-flex align-items-start">
+                        <i class="fas fa-power-off text-danger me-2 mt-1"></i>
+                        <div>
+                            <strong>Activer / Désactiver :</strong> Utilisez le bouton vert/rouge d'activation pour suspendre temporairement un accès sans supprimer l'historique de consommation.
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Module 2: Lecture des Indicateurs -->
+        <div class="col-md-6">
+            <div class="guide-card h-100">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="step-badge">2</div>
+                    <h5 class="fw-bold mb-0 text-dark">Suivi des Indicateurs et Alertes</h5>
+                </div>
+                <p class="text-muted small">Comprendre facilement l'état des ménages d'un coup d'œil.</p>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-borderless align-middle mb-0 small">
+                        <tr>
+                            <td style="width: 30%;"><span class="badge bg-success">Normal</span></td>
+                            <td class="text-muted">La consommation du ménage respecte les habitudes et le seuil journalier.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-warning text-dark">Dépassement</span></td>
+                            <td class="text-muted">Le client a consommé plus d'eau que le seuil prévu pour sa journée.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-danger">Fuite suspectée</span></td>
+                            <td class="text-muted">Débit anormalement fort ou supérieur à 2.2x le seuil. Intervention recommandée.</td>
+                        </tr>
+                        <tr>
+                            <td><span class="badge bg-secondary">Absence données</span></td>
+                            <td class="text-muted">Le compteur n'a rien transmis depuis plus de 24h (panne de batterie ou réseau).</td>
+                        </tr>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 3: Prévisions et Seuils Journaliers -->
+        <div class="col-md-6">
+            <div class="guide-card h-100">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="step-badge">3</div>
+                    <h5 class="fw-bold mb-0 text-dark">Estimation & Seuil Journalier</h5>
+                </div>
+                <p class="text-muted small">Comment la plateforme aide la REGIDESO à anticiper la demande en eau.</p>
+                
+                <div class="p-3 bg-light rounded-3 mb-3 small">
+                    <i class="fas fa-moon text-primary me-2"></i><strong>Calcul automatique chaque nuit à minuit :</strong><br>
+                    Le système analyse les consommations passées du ménage et calcule le volume d'eau estimé pour le lendemain.
+                </div>
+
+                <ul class="list-unstyled mb-0 small">
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success me-2"></i><strong>Seuil journalier recommandé :</strong> Fixe la limite normale pour prévenir les gaspillages.
+                    </li>
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success me-2"></i><strong>Ajustement automatique :</strong> Le seuil s'adapte aux habitudes de l'abonné au fur et à mesure des semaines.
+                    </li>
+                    <li>
+                        <i class="fas fa-check text-success me-2"></i><strong>Calcul manuel à la demande :</strong> Sur la fiche d'un abonné, cliquez sur <em>"Calculer le seuil de demain"</em> pour recalculer instantanément.
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Module 4: Procédure en cas de Fuite -->
+        <div class="col-md-6">
+            <div class="guide-card h-100">
+                <div class="d-flex align-items-center mb-3">
+                    <div class="step-badge">4</div>
+                    <h5 class="fw-bold mb-0 text-dark">Procédure d'Intervention sur Fuite</h5>
+                </div>
+                <p class="text-muted small">Mesures opérationnelles à prendre lorsqu'une alerte est levée.</p>
+
+                <ol class="ps-3 mb-0 small text-muted">
+                    <li class="mb-2">
+                        <strong>Vérifier la fiche de l'abonné :</strong> Consultez l'historique récent pour voir si la hausse est soudaine (rupture de canalisation) ou continue (robinet qui fuit).
+                    </li>
+                    <li class="mb-2">
+                        <strong>Contacter l'abonné :</strong> Un avis automatique lui est envoyé sur son espace. En cas d'urgence, contactez-le par son e-mail ou téléphone.
+                    </li>
+                    <li class="mb-2">
+                        <strong>Envoi de la commande OFF :</strong> Si la fuite est grave et non maîtrisée, le superviseur peut passer l'instruction du compteur à <code>OFF</code> pour couper l'électrovanne à distance.
+                    </li>
+                    <li>
+                        <strong>Rétablissement :</strong> Après réparation par les équipes techniques, repassez l'instruction à <code>ON</code>.
+                    </li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- FAQ & Assistance rapide -->
+    <div class="guide-card mt-2">
+        <h5 class="fw-bold text-dark mb-3"><i class="fas fa-question-circle text-primary me-2"></i>Foire Aux Questions (FAQ) pour les Distributeurs</h5>
+        
+        <div class="accordion accordion-flush" id="faqAccordion">
+            <div class="accordion-item">
+                <h2 class="accordion-header" id="faq1">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#cfaq1">
+                        D'où proviennent les consommations enregistrées ?
+                    </button>
+                </h2>
+                <div id="cfaq1" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body text-muted small">
+                        Les consommations proviennent soit de la passerelle de télérelève (endpoint <code>/api/sync</code>) envoyée directement par le compteur intelligent du ménage, soit des fichiers d'historiques réels <code>Data.txt</code> importés par la direction de la REGIDESO.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header" id="faq2">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#cfaq2">
+                        Que se passe-t-il si un compteur redémarre en pleine journée ?
+                    </button>
+                </h2>
+                <div id="cfaq2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body text-muted small">
+                        Le système gère intelligemment les anomalies de compteur : si un compteur redémarre ou subit une coupure d'alimentation, le nouveau volume est automatiquement additionné au volume déjà enregistré pour ne perdre aucun litre d'eau consommé dans la journée.
+                    </div>
+                </div>
+            </div>
+
+            <div class="accordion-item">
+                <h2 class="accordion-header" id="faq3">
+                    <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#cfaq3">
+                        Comment exporter ou imprimer les relevés d'un client ?
+                    </button>
+                </h2>
+                <div id="cfaq3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+                    <div class="accordion-body text-muted small">
+                        Sur la fiche d'un client (accessible via le bouton bleu dans la liste des abonnés), vous avez accès au graphique et au tableau détaillé des 30 derniers jours avec la date, l'heure et le volume précis au litre près.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
