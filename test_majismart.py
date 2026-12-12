@@ -428,5 +428,56 @@ class MajiSmartTests(unittest.TestCase):
         processed, alerts = run_daily_predictions()
         self.assertGreaterEqual(processed, 1)
 
+    def test_14_sync_delta_mode_and_threshold_alert(self):
+        """14. Le mode delta additionne proprement les relevés et déclenche l'alerte sur le cumul du jour."""
+        payload1 = json.dumps({"meter_id": "REG-GOMA-001", "delta": 6.0})
+        res1 = self.app.post('/api/sync', data=payload1, headers={
+            **generate_signed_headers("POST", "/api/sync", payload1),
+            'Content-Type': 'application/json'
+        })
+        self.assertEqual(res1.status_code, 200)
+
+        payload2 = json.dumps({"meter_id": "REG-GOMA-001", "delta": 6.0})
+        res2 = self.app.post('/api/sync', data=payload2, headers={
+            **generate_signed_headers("POST", "/api/sync", payload2),
+            'Content-Type': 'application/json'
+        })
+        self.assertEqual(res2.status_code, 200)
+
+        with app.app_context():
+            now = datetime.now()
+            start_day = datetime(now.year, now.month, now.day, 0, 0, 0)
+            conso = Consommation.query.filter(
+                Consommation.compteur_id == "REG-GOMA-001",
+                Consommation.date_mesure >= start_day
+            ).first()
+            self.assertIsNotNone(conso)
+            self.assertAlmostEqual(conso.volume, 12.0, places=3)
+            alerte = Alerte.query.filter_by(compteur_id="REG-GOMA-001", type_alerte="overconsumption").first()
+            self.assertIsNotNone(alerte)
+
+    def test_15_sync_reset_conso_clears_after_delivery(self):
+        """15. L'instruction RESET_CONSO est envoyée une seule fois puis réinitialisée à ON."""
+        with app.app_context():
+            m = Compteur.query.get("REG-GOMA-001")
+            m.instruction = "RESET_CONSO"
+            db.session.commit()
+
+        payload1 = json.dumps({"meter_id": "REG-GOMA-001", "volume": 15.0})
+        res1 = self.app.post('/api/sync', data=payload1, headers={
+            **generate_signed_headers("POST", "/api/sync", payload1),
+            'Content-Type': 'application/json'
+        })
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res1.data.decode('utf-8'), "RESET_CONSO;10.0")
+
+        payload2 = json.dumps({"meter_id": "REG-GOMA-001", "volume": 0.0})
+        res2 = self.app.post('/api/sync', data=payload2, headers={
+            **generate_signed_headers("POST", "/api/sync", payload2),
+            'Content-Type': 'application/json'
+        })
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.data.decode('utf-8'), "ON;10.0")
+
 if __name__ == '__main__':
     unittest.main()

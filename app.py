@@ -848,8 +848,9 @@ def sync():
         date_raw = None
         meter_id = None
         volume_raw = None
+        is_delta = False
 
-        if raw_data and ';' in raw_data:
+        if raw_data and ';' in raw_data and not raw_data.lstrip().startswith('{'):
             parts = raw_data.split(';')
             meter_id = parts[0].strip() if len(parts) > 0 else None
             volume_raw = parts[1].strip() if len(parts) > 1 else None
@@ -860,13 +861,23 @@ def sync():
             data = request.get_json(silent=True)
             if data and isinstance(data, dict):
                 meter_id = data.get('meter_id')
-                volume_raw = data.get('volume') if data.get('volume') is not None else data.get('consommation')
+                if data.get('delta') is not None:
+                    volume_raw = data.get('delta')
+                    is_delta = True
+                else:
+                    volume_raw = data.get('volume') if data.get('volume') is not None else data.get('consommation')
+                    is_delta = str(data.get('mode', '')).lower() == 'delta'
                 date_raw = data.get('timestamp') or data.get('date')
             else:
                 data = request.values
                 if data:
                     meter_id = data.get('meter_id')
-                    volume_raw = data.get('volume') if data.get('volume') is not None else data.get('consommation')
+                    if data.get('delta') is not None:
+                        volume_raw = data.get('delta')
+                        is_delta = True
+                    else:
+                        volume_raw = data.get('volume') if data.get('volume') is not None else data.get('consommation')
+                        is_delta = str(data.get('mode', '')).lower() == 'delta'
                     date_raw = data.get('timestamp') or data.get('date')
 
         # --- VALIDATION STRICTE DU COMPTEUR ET DU FORMAT DU MESSAGE ---
@@ -914,28 +925,32 @@ def sync():
 
         if valeur_volume >= 0.0:
             if conso_jour:
-                # La ligne de cette journée existe déjà : mise à jour du cumul qui continue de monter
+                # La ligne de cette journée existe déjà
                 ancien_vol = conso_jour.volume
-                if valeur_volume >= ancien_vol:
+                if is_delta:
+                    conso_jour.volume = round(ancien_vol + valeur_volume, 4)
+                elif valeur_volume >= ancien_vol:
                     conso_jour.volume = valeur_volume
                 else:
-                    # Cas rare de redémarrage matériel dans la journée : on additionne
-                    conso_jour.volume = ancien_vol + valeur_volume
+                    # Cas rare de redémarrage matériel dans la journée sans NVS : on additionne
+                    conso_jour.volume = round(ancien_vol + valeur_volume, 4)
                 conso_jour.date_mesure = date_mesure
+                volume_jour_total = conso_jour.volume
             else:
                 # Aucune ligne pour la journée de cette consommation : création de la ligne de cette journée
-                new_entry = Consommation(compteur_id=meter_id, volume=valeur_volume, date_mesure=date_mesure)
+                new_entry = Consommation(compteur_id=meter_id, volume=round(valeur_volume, 4), date_mesure=date_mesure)
                 db.session.add(new_entry)
+                volume_jour_total = new_entry.volume
 
-            # Détection dépassement de seuil journalier recommandé
-            if meter.seuil_actuel > 0 and valeur_volume > meter.seuil_actuel:
+            # Détection dépassement de seuil journalier recommandé (basé sur le total cumulé du jour)
+            if meter.seuil_actuel > 0 and volume_jour_total > meter.seuil_actuel:
                 alerte_seuil = Alerte.query.filter(
                     Alerte.compteur_id == meter.id,
                     Alerte.type_alerte == "overconsumption",
                     Alerte.date_alerte >= start_of_day
                 ).first()
                 if not alerte_seuil and meter.utilisateur_id:
-                    alert_msg = f"Dépassement du seuil journalier ({meter.seuil_actuel:.1f} L) : {valeur_volume:.1f} L cumulés aujourd'hui."
+                    alert_msg = f"Dépassement du seuil journalier ({meter.seuil_actuel:.1f} L) : {volume_jour_total:.1f} L cumulés aujourd'hui."
                     alert = Alerte(compteur_id=meter.id, message=alert_msg, type_alerte="overconsumption")
                     notif = Notification(
                         utilisateur_id=meter.utilisateur_id,
@@ -944,15 +959,15 @@ def sync():
                     )
                     db.session.add_all([alert, notif])
 
-            # Détection de débit excessif suspecté de fuite
-            if meter.seuil_actuel > 0 and valeur_volume > (meter.seuil_actuel * LEAK_MULTIPLIER):
+            # Détection de débit excessif suspecté de fuite (basé sur le total cumulé du jour)
+            if meter.seuil_actuel > 0 and volume_jour_total > (meter.seuil_actuel * LEAK_MULTIPLIER):
                 alerte_fuite = Alerte.query.filter(
                     Alerte.compteur_id == meter.id,
                     Alerte.type_alerte == "leak",
                     Alerte.date_alerte >= start_of_day
                 ).first()
                 if not alerte_fuite and meter.utilisateur_id:
-                    alert_msg = f"Détection de débit excessif suspecté de fuite : {valeur_volume:.1f} L aujourd'hui (seuil critique {meter.seuil_actuel * LEAK_MULTIPLIER:.1f} L)."
+                    alert_msg = f"Détection de débit excessif suspecté de fuite : {volume_jour_total:.1f} L aujourd'hui (seuil critique {meter.seuil_actuel * LEAK_MULTIPLIER:.1f} L)."
                     alert = Alerte(compteur_id=meter.id, message=alert_msg, type_alerte="leak")
                     notif = Notification(
                         utilisateur_id=meter.utilisateur_id,
@@ -963,8 +978,14 @@ def sync():
 
             db.session.commit()
 
+        instruction_to_send = meter.instruction or "ON"
+        if instruction_to_send == "RESET_CONSO":
+            # Instruction ponctuelle : on la remet à ON après prise en compte pour éviter des resets infinis
+            meter.instruction = "ON"
+            db.session.commit()
+
         seuil = meter.seuil_actuel
-        return Response(f"{meter.instruction};{seuil}", mimetype='text/plain')
+        return Response(f"{instruction_to_send};{seuil}", mimetype='text/plain')
     except Exception as e:
         db.session.rollback()
         return Response(f"ERROR;{str(e)}", mimetype='text/plain', status=500)
