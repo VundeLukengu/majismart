@@ -3,16 +3,17 @@ import calendar
 import pandas as pd
 from datetime import datetime
 
-def decouper_conso_mensuelle(total_mois, annee, mois):
+def decouper_conso_mensuelle(total_mois, annee, mois, seed=None):
     """
     Découpe un total mensuel de consommation en distribution journalière
     en tenant compte du vrai calendrier (28, 29, 30, 31 jours).
     Retourne un DataFrame pandas avec timestamp.
     """
     nb_jours = calendar.monthrange(annee, mois)[1]
+    rng = random.Random(seed) if seed is not None else random
     
     # Génération de coefficients pseudo-aléatoires plus réalistes (Gaussienne centrée sur 1.0)
-    coefficients = [max(0.3, random.gauss(1.0, 0.4)) for _ in range(nb_jours)]
+    coefficients = [max(0.3, rng.gauss(1.0, 0.4)) for _ in range(nb_jours)]
     somme_coefs = sum(coefficients)
     
     # Ajustement mathématique pour respecter le total_mois au litre près
@@ -25,4 +26,4 @@ def decouper_conso_mensuelle(total_mois, annee, mois):
     return pd.DataFrame({
         'timestamp': dates,
         'volume_journalier': conso_journaliere
-    })
+    })

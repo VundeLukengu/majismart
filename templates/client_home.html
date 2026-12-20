@@ -250,7 +250,10 @@
                 <div class="col-md-4 text-center border-end">
                     <small class="text-muted text-uppercase fw-bold">Modèle Appliqué</small>
                     <h4 class="fw-bold text-primary mt-1">{{ latest_pred.modele }}</h4>
-                    <span class="badge bg-secondary">Confiance R² : {{ latest_pred.confiance_modele }}%</span>
+                    <span class="badge bg-secondary">Ajustement à l'historique (R²) : {{ latest_pred.confiance_modele }}%</span>
+                    {% if oos_skill is not none %}
+                    <br><span class="badge bg-info text-dark mt-1">Compétence hors échantillon : {{ (oos_skill * 100) | round(1) }}%</span>
+                    {% endif %}
                 </div>
                 <div class="col-md-4 text-center border-end my-3 my-md-0">
                     <small class="text-muted text-uppercase fw-bold">Volume / Risque Prédit</small>
@@ -262,10 +265,17 @@
                         {% endif %}
                     </h2>
                     <small class="text-muted">Pour le {{ latest_pred.target_date.strftime('%d/%m/%Y') }}</small>
+                    {% if pred_7j or pred_30j or pred_mois %}
+                    <div class="small text-muted mt-2">
+                        {% if pred_7j %}7 j : <strong>{{ pred_7j.resultat|round(1) }} L</strong>{% endif %}
+                        {% if pred_30j %} | 30 j : <strong>{{ pred_30j.resultat|round(1) }} L</strong>{% endif %}
+                        {% if pred_mois %} | Mois : <strong>{{ pred_mois.resultat|round(1) }} L</strong>{% endif %}
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="col-md-4 text-center">
                     <small class="text-muted text-uppercase fw-bold">Probabilité de Pic</small>
-                    <h3 class="fw-bold text-{{ 'danger' if latest_pred.probabilite_pic > 50 else 'success' }} mt-1">
+                    <h3 class="fw-bold text-{{ 'danger' if latest_pred.probabilite_pic >= PEAK_ALERT_PROBA else 'success' }} mt-1">
                         {{ latest_pred.probabilite_pic }}%
                     </h3>
                     <small class="text-muted">Calculé automatiquement par le système</small>

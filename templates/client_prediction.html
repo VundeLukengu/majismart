@@ -91,11 +91,11 @@
                     
                     <div class="col-md-6">
                         {% set risk = latest_pred.probabilite_pic %}
-                        <div class="ai-indicator-box bg-{{ 'danger' if risk > 70 else ('warning' if risk > 30 else 'success') }} bg-opacity-10 text-{{ 'danger' if risk > 70 else ('warning text-dark' if risk > 30 else 'success') }}">
+                        <div class="ai-indicator-box bg-{{ 'danger' if risk >= PEAK_ALERT_PROBA else ('warning' if risk > 30 else 'success') }} bg-opacity-10 text-{{ 'danger' if risk >= PEAK_ALERT_PROBA else ('warning text-dark' if risk > 30 else 'success') }}">
                             <h6 class="text-uppercase small fw-bold">Probabilité de Pic de Demande</h6>
                             <h2 class="display-6 fw-bold mb-0">{{ risk }}%</h2>
                             <small>
-                                {% if risk > 70 %}
+                                {% if risk >= PEAK_ALERT_PROBA %}
                                 ÉLEVÉ (Modérez vos usages)
                                 {% elif risk > 30 %}
                                 MOYEN (Activité normale)
@@ -108,7 +108,10 @@
                 </div>
 
                 <div class="alert alert-info py-3 mt-4 small" style="border-radius:12px;">
-                    <i class="fas fa-shield-alt me-2"></i><strong>Indice de Confiance R² :</strong> {{ latest_pred.confiance_modele }}%.
+                    <i class="fas fa-shield-alt me-2"></i><strong>Ajustement à l'historique (R²) :</strong> {{ latest_pred.confiance_modele }}%.
+                    {% if oos_skill is not none %}
+                    <br><strong>Compétence hors échantillon :</strong> {{ (oos_skill * 100) | round(1) }}%.
+                    {% endif %}
                 </div>
                 {% else %}
                 <div class="text-center text-muted py-5">

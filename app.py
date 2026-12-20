@@ -9,7 +9,7 @@ import io
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash, abort, Response, send_file
 from models import db, Utilisateur, Compteur, Consommation, Prediction, Alerte, Notification, Session as UserSession, GatewayNonce
 from data_processor import decouper_conso_mensuelle
-from ai_engine import AIPredictor
+from ai_engine import AIPredictor, TREND_PEAK_ALERT_PROBA
 from werkzeug.security import generate_password_hash, check_password_hash
 import pandas as pd
 from datetime import datetime, timedelta
@@ -19,11 +19,17 @@ import time
 import uuid
 from functools import wraps
 
-# --- CONFIGURATION CONFIGURABLE DES SEUILS ET PARAMÈTRES IA (Audit Chapitre 2) ---
+# --- CONFIGURATION DES SEUILS ET PARAMÈTRES IA ---
+# Convention temporelle : toutes les dates applicatives utilisent l'heure locale serveur (datetime.now()).
 DEFAULT_SEUIL = 10.0             # Seuil d'eau par défaut (Litres)
 LEAK_MULTIPLIER = 2.2            # Multiplicateur pour détection de fuite (seuil_actuel * multiplier)
 PEAK_MULTIPLIER = 1.2            # Multiplicateur pour labellisation des pics IA (120% de la moyenne)
-PEAK_ALERT_PROBA = 75.0          # Probabilité minimale (%) pour générer une alerte de pic à minuit
+PEAK_ALERT_PROBA = 75.0          # Probabilité minimale (%) pour l'alerte et le badge ÉLEVÉ
+MUNICIPAL_CACHE_TTL_S = 300      # Durée de validité du cache d'agrégation municipale (secondes)
+
+_MUNICIPAL_CACHE = {"ts": 0.0, "data": None}
+_OOS_SKILL_CACHE = {}            # {(meter_id, 'YYYY-MM-DD'): float | None}
+HORIZON_MODELS = ('RF_7J', 'RF_30J', 'RF_MOIS')
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 instance_dir = os.path.join(basedir, 'instance')
@@ -34,6 +40,13 @@ db_path = os.path.join(instance_dir, 'majismart.db')
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 app.config['SECRET_KEY'] = 'maji_smart_secret_key_goma_2026'
+
+@app.context_processor
+def inject_global_thresholds():
+    return {
+        'PEAK_ALERT_PROBA': PEAK_ALERT_PROBA,
+        'TREND_PEAK_ALERT_PROBA': TREND_PEAK_ALERT_PROBA,
+    }
 
 # Clé secrète partagée pour l'authentification M2M de la passerelle IoT
 # Doit être définie dans l'environnement serveur (ex. PythonAnywhere Web tab / .env)
@@ -114,7 +127,7 @@ def login_required(f):
                 payload = verify_jwt_token(token)
                 if payload:
                     sess = UserSession.query.filter_by(token=token).first()
-                    if sess and sess.expires_at > datetime.utcnow():
+                    if sess and sess.expires_at > datetime.now():
                         request.user = sess.utilisateur
                         return f(*args, **kwargs)
             
@@ -191,11 +204,11 @@ def verify_gateway_hmac():
     # 4. Protection anti-rejeu par persistance du nonce (atomique en base SQLite)
     try:
         # Nettoyage opportuniste des nonces obsolètes (> 2x la fenêtre de tolérance)
-        cutoff = datetime.utcnow() - timedelta(seconds=GATEWAY_WINDOW_SECONDS * 2)
+        cutoff = datetime.now() - timedelta(seconds=GATEWAY_WINDOW_SECONDS * 2)
         GatewayNonce.query.filter(GatewayNonce.created_at < cutoff).delete()
 
         # Insertion atomique du nonce (unicité garantie par contrainte UNIQUE en base)
-        new_nonce = GatewayNonce(nonce=nonce_hdr, created_at=datetime.utcnow())
+        new_nonce = GatewayNonce(nonce=nonce_hdr, created_at=datetime.now())
         db.session.add(new_nonce)
         db.session.commit()
     except Exception:
@@ -205,9 +218,112 @@ def verify_gateway_hmac():
     return True, None
 
 
+def _upsert_prediction(compteur_id, modele, resultat, target_date, probabilite_pic, confiance_modele):
+    """Insère ou met à jour la prévision pour (compteur_id, target_date jour, modele) sans doublon."""
+    day_start = datetime(target_date.year, target_date.month, target_date.day, 0, 0, 0)
+    day_end = datetime(target_date.year, target_date.month, target_date.day, 23, 59, 59)
+    now_dt = datetime.now()
+    existing = Prediction.query.filter(
+        Prediction.compteur_id == compteur_id,
+        Prediction.modele == modele,
+        Prediction.target_date >= day_start,
+        Prediction.target_date <= day_end,
+    ).first()
+    if existing:
+        existing.resultat = resultat
+        existing.date_prediction = now_dt
+        existing.target_date = day_start
+        existing.probabilite_pic = probabilite_pic
+        existing.confiance_modele = confiance_modele
+    else:
+        db.session.add(Prediction(
+            compteur_id=compteur_id,
+            modele=modele,
+            resultat=resultat,
+            date_prediction=now_dt,
+            target_date=day_start,
+            probabilite_pic=probabilite_pic,
+            confiance_modele=confiance_modele,
+        ))
+
+
+def _create_peak_alert_if_needed(meter, probabilite_pic, target_date):
+    """Crée une alerte et une notification si la probabilité de pic atteint PEAK_ALERT_PROBA."""
+    if probabilite_pic >= PEAK_ALERT_PROBA and meter.utilisateur_id:
+        day_start = datetime(datetime.now().year, datetime.now().month, datetime.now().day, 0, 0, 0)
+        already = Alerte.query.filter(
+            Alerte.compteur_id == meter.id,
+            Alerte.type_alerte == "anomaly",
+            Alerte.date_alerte >= day_start,
+        ).first()
+        if not already:
+            alert_msg = f"Risque de pic de consommation élevé ({probabilite_pic}%) pour le {target_date.strftime('%d/%m/%Y')}."
+            db.session.add(Alerte(compteur_id=meter.id, message=alert_msg, type_alerte="anomaly"))
+            db.session.add(Notification(
+                utilisateur_id=meter.utilisateur_id,
+                titre="Alerte Pic de Consommation",
+                message=alert_msg + " Nous vous suggérons d'optimiser vos usages demain.",
+            ))
+            return True
+    return False
+
+
+def _run_meter_prediction(meter, hist_df, model_type='RF'):
+    """Exécute AIPredictor avec cache journalier pour la compétence hors échantillon et stocke J+1/7J/30J/MOIS."""
+    today_key = (meter.id, datetime.now().strftime('%Y-%m-%d'))
+    need_oos = today_key not in _OOS_SKILL_CACHE
+    predictor = AIPredictor(peak_multiplier=PEAK_MULTIPLIER)
+    results = predictor.predict(hist_df, compute_oos=need_oos)
+    if need_oos:
+        _OOS_SKILL_CACHE[today_key] = results['competence_hors_echantillon']
+    else:
+        results['competence_hors_echantillon'] = _OOS_SKILL_CACHE[today_key]
+
+    if model_type == 'RL':
+        valeur_prediction = results['pred_lin']
+        nom_modele = "Régression linéaire"
+    elif model_type == 'RLog':
+        valeur_prediction = results['pred_rlog']
+        nom_modele = "Régression logistique"
+    else:
+        valeur_prediction = results['pred_rf']
+        nom_modele = "Random Forest"
+
+    if model_type in ('RL', 'RF') and valeur_prediction > 0:
+        meter.seuil_actuel = valeur_prediction
+
+    target_date = datetime.now() + timedelta(days=1)
+    _upsert_prediction(
+        meter.id, nom_modele, valeur_prediction, target_date,
+        results['probabilite_pic'], results['confiance_modele'],
+    )
+    _upsert_prediction(
+        meter.id, "RF_7J", results['pred_total_7j'], target_date,
+        results['probabilite_pic_tendance'], results['confiance_modele'],
+    )
+    _upsert_prediction(
+        meter.id, "RF_30J", results['pred_total_30j'], target_date,
+        results['probabilite_pic_tendance'], results['confiance_modele'],
+    )
+
+    # Prévision mensuelle indexée par (année, mois), en ignorant le mois en cours incomplet
+    hist_df_m = hist_df.copy()
+    ts_col = pd.to_datetime(hist_df_m['timestamp'])
+    hist_df_m['year'] = ts_col.dt.year
+    hist_df_m['month'] = ts_col.dt.month
+    monthly_series = hist_df_m.groupby(['year', 'month'])['volume_journalier'].sum()
+    pred_mois = AIPredictor.predict_next_month(monthly_series)
+    _upsert_prediction(
+        meter.id, "RF_MOIS", pred_mois, target_date,
+        results['probabilite_pic_tendance'], results['confiance_modele'],
+    )
+    results['pred_mois_suivant'] = pred_mois
+    return results, nom_modele, valeur_prediction, target_date
+
+
 # --- AUTOMATIC DAILY PREDICTION JOB (MIDNIGHT) ---
 def run_daily_predictions():
-    """Exécute les prédictions automatiques quotidiennes (compteurs individuels et agrégation municipale)."""
+    """Exécute les prédictions automatiques quotidiennes (compteurs individuels)."""
     processed_meters = 0
     alerts_created = 0
     with app.app_context():
@@ -220,39 +336,10 @@ def run_daily_predictions():
             if historique:
                 hist_list = [{'timestamp': c.date_mesure, 'volume_journalier': c.volume} for c in historique]
                 hist_df = pd.DataFrame(hist_list)
-                predictor = AIPredictor(peak_multiplier=PEAK_MULTIPLIER)
-                results = predictor.predict(hist_df)
-
-                pred_volume = results['pred_rf']
+                results, _, pred_volume, target_date = _run_meter_prediction(meter, hist_df, model_type='RF')
                 if pred_volume > 0:
-                    meter.seuil_actuel = pred_volume
-                    target_date = datetime.now() + timedelta(days=1)
-                    new_pred = Prediction(
-                        compteur_id=meter.id,
-                        modele="Random Forest",
-                        resultat=pred_volume,
-                        date_prediction=datetime.now(),
-                        target_date=target_date,
-                        probabilite_pic=results['probabilite_pic'],
-                        confiance_modele=results['confiance_modele']
-                    )
-                    db.session.add(new_pred)
                     processed_meters += 1
-
-                    if results['probabilite_pic'] >= PEAK_ALERT_PROBA:
-                        alert_msg = f"Risque de pic de consommation élevé ({results['probabilite_pic']}%) pour le {target_date.strftime('%d/%m/%Y')}."
-                        alert = Alerte(
-                            compteur_id=meter.id,
-                            message=alert_msg,
-                            type_alerte="anomaly"
-                        )
-                        notif = Notification(
-                            utilisateur_id=meter.utilisateur_id,
-                            titre="Alerte Pic de Consommation",
-                            message=alert_msg + " Nous vous suggérons d'optimiser vos usages demain."
-                        )
-                        db.session.add(alert)
-                        db.session.add(notif)
+                    if _create_peak_alert_if_needed(meter, results['probabilite_pic'], target_date):
                         alerts_created += 1
 
         db.session.commit()
@@ -347,8 +434,12 @@ def logout_view():
 def compute_municipal_aggregation():
     """
     Agrège les consommations journalières de tous les compteurs pour produire
-    les statistiques et prévisions à l'échelle municipale.
+    les statistiques et prévisions à l'échelle municipale (avec cache mémoire TTL).
     """
+    now_ts = time.time()
+    if _MUNICIPAL_CACHE["data"] is not None and (now_ts - _MUNICIPAL_CACHE["ts"]) < MUNICIPAL_CACHE_TTL_S:
+        return _MUNICIPAL_CACHE["data"]
+
     daily_rows = db.session.query(
         db.func.date(Consommation.date_mesure).label('jour'),
         db.func.sum(Consommation.volume).label('total_jour')
@@ -371,7 +462,7 @@ def compute_municipal_aggregation():
             for r in daily_rows
         ])
         predictor = AIPredictor(peak_multiplier=PEAK_MULTIPLIER)
-        res = predictor.predict(agg_df)
+        res = predictor.predict(agg_df, compute_oos=False)
         pred_rf = res['pred_rf']
         pred_lin = res['pred_lin']
         probabilite_pic = res['probabilite_pic']
@@ -380,7 +471,7 @@ def compute_municipal_aggregation():
     nb_compteurs_actifs = Compteur.query.filter_by(etat='active').count()
     nb_abonnes = Utilisateur.query.filter_by(role='client').count()
 
-    return {
+    result = {
         'total_conso': round(total_conso, 2),
         'nb_jours': nb_jours,
         'moyenne_journaliere': moyenne_journaliere,
@@ -393,6 +484,9 @@ def compute_municipal_aggregation():
         'nb_compteurs_actifs': nb_compteurs_actifs,
         'nb_abonnes': nb_abonnes
     }
+    _MUNICIPAL_CACHE["ts"] = now_ts
+    _MUNICIPAL_CACHE["data"] = result
+    return result
 
 def build_decorated_clients(clients_list):
     """Construit la liste enrichie des clients avec état compteur, anomalies et dernière prévision."""
@@ -406,7 +500,10 @@ def build_decorated_clients(clients_list):
 
         if meter:
             latest_record = Consommation.query.filter_by(compteur_id=meter.id).order_by(Consommation.date_mesure.desc()).first()
-            latest_pred = Prediction.query.filter_by(compteur_id=meter.id).order_by(Prediction.date_prediction.desc()).first()
+            latest_pred = Prediction.query.filter(
+                Prediction.compteur_id == meter.id,
+                ~Prediction.modele.in_(HORIZON_MODELS),
+            ).order_by(Prediction.date_prediction.desc()).first()
             if latest_record:
                 last_sync = latest_record.date_mesure
                 last_vol = latest_record.volume
@@ -721,7 +818,10 @@ def supervision_client_detail(id):
     
     if meter:
         consumptions = Consommation.query.filter_by(compteur_id=meter.id).order_by(Consommation.date_mesure.desc()).limit(30).all()
-        predictions = Prediction.query.filter_by(compteur_id=meter.id).order_by(Prediction.date_prediction.desc()).limit(15).all()
+        predictions = Prediction.query.filter(
+            Prediction.compteur_id == meter.id,
+            ~Prediction.modele.in_(HORIZON_MODELS),
+        ).order_by(Prediction.date_prediction.desc()).limit(15).all()
         alerts = Alerte.query.filter_by(compteur_id=meter.id).order_by(Alerte.date_alerte.desc()).all()
         
         # Calculer anomalies dynamiques pour l'affichage en haut
@@ -766,13 +866,18 @@ def client_home():
     latest_pred = None
     
     if meter:
+        latest_pred = Prediction.query.filter(
+            Prediction.compteur_id == meter.id,
+            ~Prediction.modele.in_(['RF_7J', 'RF_30J', 'RF_MOIS'])
+        ).order_by(Prediction.date_prediction.desc()).first()
+        pred_7j = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_7J').order_by(Prediction.date_prediction.desc()).first()
+        pred_30j = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_30J').order_by(Prediction.date_prediction.desc()).first()
+        pred_mois = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_MOIS').order_by(Prediction.date_prediction.desc()).first()
+        oos_skill = _OOS_SKILL_CACHE.get((meter.id, datetime.now().strftime('%Y-%m-%d')))
         logs = Consommation.query.filter_by(compteur_id=meter.id).order_by(Consommation.date_mesure.desc()).limit(15).all()
         last_rec = logs[0] if logs else None
         last_conso = last_rec.volume if last_rec else 0.0
         seuil = meter.seuil_actuel
-        
-        # Obtenir la dernière prévision disponible (consultation seule)
-        latest_pred = Prediction.query.filter_by(compteur_id=meter.id).order_by(Prediction.date_prediction.desc()).first()
         
         # --- EXTENSION NON ESSENTIELLE : Historique Alertes & Notifications ---
         alerts = Alerte.query.filter_by(compteur_id=meter.id, est_lue=False).all()
@@ -787,6 +892,11 @@ def client_home():
                     anomalies_dyn.append("Débit anormalement élevé détecté par rapport à vos habitudes récentes.")
         else:
             anomalies_dyn.append("Aucune donnée reçue pour votre compteur d'eau.")
+    else:
+        pred_7j = None
+        pred_30j = None
+        pred_mois = None
+        oos_skill = None
             
     return render_template(
         'client_home.html',
@@ -798,7 +908,11 @@ def client_home():
         alerts=alerts,
         notifications=notifications,
         anomalies_dyn=anomalies_dyn,
-        latest_pred=latest_pred
+        latest_pred=latest_pred,
+        pred_7j=pred_7j,
+        pred_30j=pred_30j,
+        pred_mois=pred_mois,
+        oos_skill=oos_skill
     )
 
 @app.route('/consumption')
@@ -1011,43 +1125,9 @@ def run_ai():
 
     hist_list = [{'timestamp': c.date_mesure, 'volume_journalier': c.volume} for c in historique]
     hist_df = pd.DataFrame(hist_list)
-    
-    predictor = AIPredictor(peak_multiplier=PEAK_MULTIPLIER)
-    results = predictor.predict(hist_df)
-    
-    # Déterminer la valeur finale en fonction du modèle exécuté
-    valeur_prediction = 0.0
-    nom_modele = "Random Forest"
-    
-    if model_type == 'RL':
-        valeur_prediction = results['pred_lin']
-        nom_modele = "Régression linéaire"
-        meter.seuil_actuel = valeur_prediction
-    elif model_type == 'RF':
-        valeur_prediction = results['pred_rf']
-        nom_modele = "Random Forest"
-        meter.seuil_actuel = valeur_prediction
-    elif model_type == 'RLog':
-        valeur_prediction = results['pred_rlog']
-        nom_modele = "Régression logistique"
-    else:
-        # Fallback si hybride ou autre demandé : Random Forest
-        valeur_prediction = results['pred_rf']
-        nom_modele = "Random Forest"
-        meter.seuil_actuel = valeur_prediction
 
-    # Enregistrer la prédiction en base de données
-    target_date = datetime.now() + timedelta(days=1)
-    new_pred = Prediction(
-        compteur_id=meter.id,
-        modele=nom_modele,
-        resultat=valeur_prediction,
-        date_prediction=datetime.now(),
-        target_date=target_date,
-        probabilite_pic=results['probabilite_pic'],
-        confiance_modele=results['confiance_modele']
-    )
-    db.session.add(new_pred)
+    results, nom_modele, valeur_prediction, target_date = _run_meter_prediction(meter, hist_df, model_type=model_type)
+    _create_peak_alert_if_needed(meter, results['probabilite_pic'], target_date)
     db.session.commit()
     
     return jsonify({
@@ -1056,7 +1136,13 @@ def run_ai():
         "resultat": valeur_prediction,
         "volume_predit": results['pred_rf'],
         "probabilite_pic": results['probabilite_pic'],
-        "confiance_modele": results['confiance_modele']
+        "probabilite_pic_tendance": results['probabilite_pic_tendance'],
+        "confiance_modele": results['confiance_modele'],
+        "r2_apprentissage": results['r2_apprentissage'],
+        "competence_hors_echantillon": results['competence_hors_echantillon'],
+        "pred_total_7j": results['pred_total_7j'],
+        "pred_total_30j": results['pred_total_30j'],
+        "pred_mois_suivant": results['pred_mois_suivant']
     })
 
 # 3. Importation de fichiers
@@ -1274,7 +1360,7 @@ def token_required(f):
             return jsonify({"status": "error", "message": "Jeton JWT invalide ou expiré."}), 401
 
         user_sess = UserSession.query.filter_by(token=token).first()
-        if not user_sess or user_sess.expires_at < datetime.utcnow():
+        if not user_sess or user_sess.expires_at < datetime.now():
             return jsonify({"status": "error", "message": "Session expirée ou révoquée."}), 401
 
         request.user = user_sess.utilisateur
@@ -1306,7 +1392,7 @@ def api_mobile_login():
             
         # Génération d'un jeton JWT signé HS256
         token_str = generate_jwt_token(user, expires_days=30)
-        expires_at = datetime.utcnow() + timedelta(days=30)
+        expires_at = datetime.now() + timedelta(days=30)
         
         # Stocker en BD dans la table Session
         sess = UserSession(utilisateur_id=user.id, token=token_str, expires_at=expires_at)
@@ -1356,7 +1442,10 @@ def api_client_summary():
     
     # Statistiques globales
     total_conso = db.session.query(db.func.sum(Consommation.volume)).filter(Consommation.compteur_id == meter.id).scalar() or 0.0
-    latest_pred = Prediction.query.filter_by(compteur_id=meter.id).order_by(Prediction.date_prediction.desc()).first()
+    latest_pred = Prediction.query.filter(
+        Prediction.compteur_id == meter.id,
+        ~Prediction.modele.in_(HORIZON_MODELS),
+    ).order_by(Prediction.date_prediction.desc()).first()
     
     return jsonify({
         "status": "success",
@@ -1431,7 +1520,18 @@ def api_client_prediction():
     if not meter:
         return jsonify({"status": "error", "message": "Aucun compteur associé."}), 404
         
-    preds = Prediction.query.filter_by(compteur_id=meter.id).order_by(Prediction.date_prediction.desc()).limit(30).all()
+    preds = Prediction.query.filter(
+        Prediction.compteur_id == meter.id,
+        ~Prediction.modele.in_(HORIZON_MODELS),
+    ).order_by(Prediction.date_prediction.desc()).limit(30).all()
+    pred_7j = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_7J').order_by(Prediction.date_prediction.desc()).first()
+    pred_30j = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_30J').order_by(Prediction.date_prediction.desc()).first()
+    pred_mois = Prediction.query.filter_by(compteur_id=meter.id, modele='RF_MOIS').order_by(Prediction.date_prediction.desc()).first()
+    oos_skill = _OOS_SKILL_CACHE.get((meter.id, datetime.now().strftime('%Y-%m-%d')))
+    latest_j1 = preds[0] if preds else None
+    r2_app = latest_j1.confiance_modele if latest_j1 else 0.0
+    proba_tendance = pred_7j.probabilite_pic if pred_7j else 0.0
+
     predictions = [
         {
             "id": p.id,
@@ -1443,7 +1543,17 @@ def api_client_prediction():
             "confiance_modele": p.confiance_modele
         } for p in preds
     ]
-    return jsonify({"status": "success", "meter_id": meter.id, "predictions": predictions})
+    return jsonify({
+        "status": "success",
+        "meter_id": meter.id,
+        "predictions": predictions,
+        "pred_total_7j": pred_7j.resultat if pred_7j else None,
+        "pred_total_30j": pred_30j.resultat if pred_30j else None,
+        "pred_mois_suivant": pred_mois.resultat if pred_mois else None,
+        "probabilite_pic_tendance": proba_tendance,
+        "r2_apprentissage": r2_app,
+        "competence_hors_echantillon": oos_skill
+    })
 
 @app.route('/api/v1/client/prediction/run', methods=['POST'])
 @token_required
@@ -1462,40 +1572,9 @@ def api_client_prediction_run():
 
     hist_list = [{'timestamp': c.date_mesure, 'volume_journalier': c.volume} for c in historique]
     hist_df = pd.DataFrame(hist_list)
-    
-    predictor = AIPredictor(peak_multiplier=PEAK_MULTIPLIER)
-    results = predictor.predict(hist_df)
-    
-    valeur_prediction = 0.0
-    nom_modele = "Random Forest"
-    
-    if model_type == 'RL':
-        valeur_prediction = results['pred_lin']
-        nom_modele = "Régression linéaire"
-    elif model_type == 'RF':
-        valeur_prediction = results['pred_rf']
-        nom_modele = "Random Forest"
-    elif model_type == 'RLog':
-        valeur_prediction = results['pred_rlog']
-        nom_modele = "Régression logistique"
-    else:
-        valeur_prediction = results['pred_rf']
-        nom_modele = "Random Forest"
 
-    if model_type in ['RL', 'RF']:
-        meter.seuil_actuel = valeur_prediction
-
-    target_date = datetime.now() + timedelta(days=1)
-    new_pred = Prediction(
-        compteur_id=meter.id,
-        modele=nom_modele,
-        resultat=valeur_prediction,
-        date_prediction=datetime.now(),
-        target_date=target_date,
-        probabilite_pic=results['probabilite_pic'],
-        confiance_modele=results['confiance_modele']
-    )
-    db.session.add(new_pred)
+    results, nom_modele, valeur_prediction, target_date = _run_meter_prediction(meter, hist_df, model_type=model_type)
+    _create_peak_alert_if_needed(meter, results['probabilite_pic'], target_date)
     db.session.commit()
     
     return jsonify({
@@ -1503,7 +1582,13 @@ def api_client_prediction_run():
         "modele": nom_modele,
         "resultat": valeur_prediction,
         "probabilite_pic": results['probabilite_pic'],
+        "probabilite_pic_tendance": results['probabilite_pic_tendance'],
         "confiance_modele": results['confiance_modele'],
+        "r2_apprentissage": results['r2_apprentissage'],
+        "competence_hors_echantillon": results['competence_hors_echantillon'],
+        "pred_total_7j": results['pred_total_7j'],
+        "pred_total_30j": results['pred_total_30j'],
+        "pred_mois_suivant": results['pred_mois_suivant'],
         "target_date": target_date.isoformat()
     })
 
